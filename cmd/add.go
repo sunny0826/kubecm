@@ -101,7 +101,7 @@ func (ac *AddCommand) runAdd(cmd *cobra.Command, args []string) error {
 		contextName:           contextName,
 		insecureSkipTLSVerify: insecureSkipTLSVerify,
 	}
-	return kco.addToLocal(file, contextPrefix, cover, selectContext, contextTemplate, context)
+	return kco.addToLocal(contextPrefix, cover, selectContext, contextTemplate, context)
 }
 
 // AddToLocal add kubeConfig to local
@@ -111,10 +111,10 @@ func AddToLocal(newConfig *clientcmdapi.Config, path, contextPrefix string, cove
 		fileName:              getFileName(path),
 		insecureSkipTLSVerify: insecureSkipTLSVerify,
 	}
-	return kco.addToLocal(path, contextPrefix, cover, selectContext, contextTemplate, context)
+	return kco.addToLocal(contextPrefix, cover, selectContext, contextTemplate, context)
 }
 
-func (kc *KubeConfigOption) addToLocal(path, contextPrefix string, cover bool, selectContext bool, contextTemplate []string, context []string) error {
+func (kc *KubeConfigOption) addToLocal(contextPrefix string, cover bool, selectContext bool, contextTemplate []string, context []string) error {
 	kubeconfig, err := SelectKubeconfigFile("Select The kubeconfig file to add to")
 	if err != nil {
 		return err
@@ -145,7 +145,7 @@ func (kc *KubeConfigOption) addToLocal(path, contextPrefix string, cover bool, s
 			return err
 		}
 	}
-	err = WriteConfig(cover, path, outConfig)
+	err = WriteConfig(cover, kubeconfig, outConfig)
 	if err != nil {
 		return err
 	}
