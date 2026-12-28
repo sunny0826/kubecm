@@ -23,6 +23,7 @@ import (
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 
 	"k8s.io/apimachinery/pkg/util/diff"
+	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
@@ -611,5 +612,29 @@ func TestValidateContextTemplate(t *testing.T) {
 				t.Errorf("validateContextTemplate() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestWriteConfigWithMultipleKubeconfigs(t *testing.T) {
+	oldCfgFile, oldSilenceTable := cfgFile, silenceTable
+	defer func() { cfgFile, silenceTable = oldCfgFile, oldSilenceTable }()
+
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first")
+	second := filepath.Join(dir, "second")
+	cfgFile = first + string(os.PathListSeparator) + second
+	silenceTable = true
+
+	config := clientcmdapi.NewConfig()
+	config.CurrentContext = "dev"
+	assert.NoError(t, WriteConfig(true, second, config))
+
+	got, err := clientcmd.LoadFromFile(second)
+	if assert.NoError(t, err) {
+		assert.Equal(t, "dev", got.CurrentContext)
+	}
+	entries, err := os.ReadDir(dir)
+	if assert.NoError(t, err) && assert.Len(t, entries, 1) {
+		assert.Equal(t, "second", entries[0].Name(), "only the selected file should be written")
 	}
 }

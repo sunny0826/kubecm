@@ -442,7 +442,7 @@ func MoreInfo(clientSet kubernetes.Interface, writer io.Writer) error {
 // WriteConfig write kubeconfig
 func WriteConfig(cover bool, file string, outConfig *clientcmdapi.Config) error {
 	if cover {
-		err := clientcmd.WriteToFile(*outConfig, cfgFile)
+		err := clientcmd.WriteToFile(*outConfig, file)
 		if err != nil {
 			return err
 		}
