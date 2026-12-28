@@ -638,3 +638,32 @@ func TestWriteConfigWithMultipleKubeconfigs(t *testing.T) {
 		assert.Equal(t, "second", entries[0].Name(), "only the selected file should be written")
 	}
 }
+
+func TestCheckValidContextKeepsSharedClusterAndAuthInfo(t *testing.T) {
+	config := &clientcmdapi.Config{
+		AuthInfos: map[string]*clientcmdapi.AuthInfo{
+			"good-user": {Token: "good-token"},
+		},
+		Clusters: map[string]*clientcmdapi.Cluster{
+			"shared-cluster": {Server: "https://example.com"},
+		},
+		Contexts: map[string]*clientcmdapi.Context{
+			"bad-context":  {AuthInfo: "missing-user", Cluster: "shared-cluster"},
+			"good-context": {AuthInfo: "good-user", Cluster: "shared-cluster"},
+			"bad-cluster":  {AuthInfo: "good-user", Cluster: "missing-cluster"},
+		},
+	}
+	got := CheckValidContext(true, config)
+	if _, ok := got.Contexts["good-context"]; !ok {
+		t.Fatalf("good context was removed: %#v", got.Contexts)
+	}
+	if _, ok := got.Clusters["shared-cluster"]; !ok {
+		t.Errorf("shared cluster was removed: %#v", got.Clusters)
+	}
+	if _, ok := got.AuthInfos["good-user"]; !ok {
+		t.Errorf("shared auth info was removed: %#v", got.AuthInfos)
+	}
+	if len(got.Contexts) != 1 {
+		t.Errorf("expected only the good context to remain, got %#v", got.Contexts)
+	}
+}
