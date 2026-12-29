@@ -17,14 +17,14 @@ func (c *RegistryUpdateCommand) Init() {
 	c.command = &cobra.Command{
 		Use:   "update <name>",
 		Short: "Update a registry's role, variables, or branch",
-		Long:  "Modify a registry's configuration and optionally re-sync",
+		Long:  "Modify a registry's configuration (run 'kubecm registry sync <name>' to apply changes)",
 		Example: `# Change role
 kubecm registry update rubix --role backend
 
 # Update a variable
 kubecm registry update rubix --var Username=new.user
 
-# Change branch and sync
+# Change branch
 kubecm registry update rubix --ref develop`,
 		Args: cobra.ExactArgs(1),
 		RunE: c.runUpdate,
