@@ -277,6 +277,26 @@ func (kc *KubeConfigOption) isSameKubeConfigAlreadyExist(oldConfig *clientcmdapi
 	return reflect.DeepEqual(oldCluster, kc.config.Clusters[ctx.Cluster]) && reflect.DeepEqual(oldUser, kc.config.AuthInfos[ctx.AuthInfo])
 }
 
+// isOtherCluster return true if both clusters exist and differ in more than the file they come from
+func isOtherCluster(oldCluster, newCluster *clientcmdapi.Cluster) bool {
+	if oldCluster == nil || newCluster == nil {
+		return false
+	}
+	oldCluster = oldCluster.DeepCopy()
+	oldCluster.LocationOfOrigin = newCluster.LocationOfOrigin
+	return !reflect.DeepEqual(oldCluster, newCluster)
+}
+
+// isOtherAuthInfo return true if both users exist and differ in more than the file they come from
+func isOtherAuthInfo(oldAuthInfo, newAuthInfo *clientcmdapi.AuthInfo) bool {
+	if oldAuthInfo == nil || newAuthInfo == nil {
+		return false
+	}
+	oldAuthInfo = oldAuthInfo.DeepCopy()
+	oldAuthInfo.LocationOfOrigin = newAuthInfo.LocationOfOrigin
+	return !reflect.DeepEqual(oldAuthInfo, newAuthInfo)
+}
+
 func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
 	name string, ctx *clientcmdapi.Context) *clientcmdapi.Config {
 
@@ -293,6 +313,26 @@ func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
 			return newConfig
 		}
 	}
+	newCtx := ctx.DeepCopy()
+
+	// deep copy and clear CA data
+	cluster := kc.config.Clusters[newCtx.Cluster].DeepCopy()
+	if kc.insecureSkipTLSVerify {
+		cluster.InsecureSkipTLSVerify = true
+		cluster.CertificateAuthority = ""
+		cluster.CertificateAuthorityData = nil
+	}
+
+	// A name can also belong to a cluster or user without a context, which
+	// `kubectl config delete-context` leaves behind. appendConfig keeps that old
+	// entry, so the new context must not refer to it.
+	if isOtherCluster(oldConfig.Clusters[ctx.Cluster], cluster) {
+		justClusterNameExist = true
+	}
+	if isOtherAuthInfo(oldConfig.AuthInfos[ctx.AuthInfo], kc.config.AuthInfos[ctx.AuthInfo]) {
+		justUserNameExist = true
+	}
+
 	suffix := rand.String(10)
 
 	if justClusterNameExist {
@@ -304,15 +344,6 @@ func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
 
 	userName := fmt.Sprintf("%v%v", ctx.AuthInfo, userNameSuffix)
 	clusterName := fmt.Sprintf("%v%v", ctx.Cluster, clusterNameSuffix)
-	newCtx := ctx.DeepCopy()
-
-	// deep copy and clear CA data
-	cluster := kc.config.Clusters[newCtx.Cluster].DeepCopy()
-	if kc.insecureSkipTLSVerify {
-		cluster.InsecureSkipTLSVerify = true
-		cluster.CertificateAuthority = ""
-		cluster.CertificateAuthorityData = nil
-	}
 
 	var clusterInfoExist, userInfoExist bool
 	for _, oldCluster := range oldConfig.Clusters {

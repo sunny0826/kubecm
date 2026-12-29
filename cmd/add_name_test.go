@@ -130,3 +130,56 @@ func TestAddCommandContextNaming(t *testing.T) {
 		}
 	}
 }
+
+// `kubectl config delete-context` keeps the cluster and the user of the context
+func TestAddCommandNameOfLeftoverEntry(t *testing.T) {
+	kubeconfig := func(server, token string) *clientcmdapi.Config {
+		config := clientcmdapi.NewConfig()
+		config.Clusters["kubernetes"] = &clientcmdapi.Cluster{Server: server}
+		config.AuthInfos["kubernetes-admin"] = &clientcmdapi.AuthInfo{Token: token}
+		return config
+	}
+	tests := []struct {
+		name         string
+		leftover     *clientcmdapi.Config
+		args         []string
+		wantClusters int
+		wantUsers    int
+	}{
+		{"same cluster and user", kubeconfig("https://new.invalid:6443", "new"), nil, 1, 1},
+		{"other cluster and user", kubeconfig("https://old.invalid:6443", "old"), nil, 2, 2},
+		{"other cluster", kubeconfig("https://old.invalid:6443", "new"), nil, 2, 1},
+		{"other user", kubeconfig("https://new.invalid:6443", "old"), nil, 1, 2},
+		{"insecure flag", kubeconfig("https://new.invalid:6443", "new"), []string{"--insecure-skip-tls-verify"}, 2, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			oldCfgFile, oldSilenceTable := cfgFile, silenceTable
+			t.Cleanup(func() { cfgFile, silenceTable = oldCfgFile, oldSilenceTable })
+			cfgFile, silenceTable = filepath.Join(t.TempDir(), "target.yaml"), true
+			require.NoError(t, clientcmd.WriteToFile(*tt.leftover, cfgFile))
+
+			input := kubeconfig("https://new.invalid:6443", "new")
+			input.Contexts["new"] = &clientcmdapi.Context{Cluster: "kubernetes", AuthInfo: "kubernetes-admin"}
+			inputPath := filepath.Join(t.TempDir(), "input.yaml")
+			require.NoError(t, clientcmd.WriteToFile(*input, inputPath))
+
+			command := &AddCommand{}
+			command.Init()
+			command.command.SetArgs(append([]string{"-c", "-f", inputPath}, tt.args...))
+			require.NoError(t, command.command.Execute())
+
+			got, err := clientcmd.LoadFromFile(cfgFile)
+			require.NoError(t, err)
+			require.Contains(t, got.Contexts, "new")
+			ctx := got.Contexts["new"]
+			require.Equal(t, "https://new.invalid:6443", got.Clusters[ctx.Cluster].Server)
+			require.Equal(t, len(tt.args) > 0, got.Clusters[ctx.Cluster].InsecureSkipTLSVerify)
+			require.Equal(t, "new", got.AuthInfos[ctx.AuthInfo].Token)
+			require.Equal(t, tt.leftover.Clusters["kubernetes"].Server, got.Clusters["kubernetes"].Server)
+			require.Equal(t, tt.leftover.AuthInfos["kubernetes-admin"].Token, got.AuthInfos["kubernetes-admin"].Token)
+			require.Len(t, got.Clusters, tt.wantClusters)
+			require.Len(t, got.AuthInfos, tt.wantUsers)
+		})
+	}
+}
