@@ -618,7 +618,6 @@ func CheckValidContext(clear bool, config *clientcmdapi.Config) *clientcmdapi.Co
 				printYellow(os.Stdout, fmt.Sprintf("WARNING: AuthInfo 「%s」 has no matching context 「%s」, please run `kubecm clear` to clean up this Context.\n", obj.AuthInfo, key))
 			}
 			removedClusters[obj.Cluster] = true
-			removedAuthInfos[obj.AuthInfo] = true
 			delete(config.Contexts, key)
 			continue
 		}
@@ -628,7 +627,6 @@ func CheckValidContext(clear bool, config *clientcmdapi.Config) *clientcmdapi.Co
 			} else {
 				printYellow(os.Stdout, fmt.Sprintf("WARNING: Cluster 「%s」 has no matching context 「%s」, please run `kubecm clear` to clean up this Context.\n", obj.Cluster, key))
 			}
-			removedClusters[obj.Cluster] = true
 			removedAuthInfos[obj.AuthInfo] = true
 			delete(config.Contexts, key)
 		}
@@ -650,6 +648,16 @@ func CheckValidContext(clear bool, config *clientcmdapi.Config) *clientcmdapi.Co
 	for name := range removedAuthInfos {
 		if !referencedAuthInfos[name] {
 			delete(config.AuthInfos, name)
+		}
+	}
+	if config.CurrentContext != "" {
+		if _, ok := config.Contexts[config.CurrentContext]; !ok {
+			if clear {
+				printString(os.Stdout, fmt.Sprintf("clear lapsed CurrentContext [%s]\n", config.CurrentContext))
+			} else {
+				printYellow(os.Stdout, fmt.Sprintf("WARNING: CurrentContext 「%s」 has no matching context, please run `kubecm clear` to clean up.\n", config.CurrentContext))
+			}
+			config.CurrentContext = ""
 		}
 	}
 	return config
