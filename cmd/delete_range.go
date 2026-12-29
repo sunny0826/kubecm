@@ -129,6 +129,9 @@ func rangeDeleteContexts(needDeleteContexts []string, config *clientcmdapi.Confi
 			delete(config.Clusters, delContext.Cluster)
 		}
 		delete(config.Contexts, ctx)
+		if config.CurrentContext == ctx {
+			config.CurrentContext = ""
+		}
 
 		fmt.Printf("Context Delete:「%s」\n", ctx)
 	}
