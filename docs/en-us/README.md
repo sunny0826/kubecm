@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="../../static/kubecm.png" title="KubeCM" alt="Kubecm" height="200" />
+    <img src="../static/kubecm.png" title="KubeCM" alt="Kubecm" height="200" />
 </p>
 
 ![Go version](https://img.shields.io/github/go-mod/go-version/sunny0826/kubecm)
@@ -36,20 +36,24 @@ Available Commands:
   completion  Generate completion script
   create      Create new KubeConfig(experiment)
   delete      Delete the specified context from the kubeconfig
+  docs        Open document website
+  export      Export the specified context from the kubeconfig
   help        Help about any command
   list        List KubeConfig
   merge       Merge multiple kubeconfig files into one
   namespace   Switch or change namespace interactively
+  registry    Manage kubeconfig registries (Git-backed distribution)
   rename      Rename the contexts of kubeconfig
   switch      Switch Kube Context interactively
   version     Print version info
 
 Flags:
       --config string   path of kubeconfig (default "$HOME/.kube/config")
+      --create          Create a new kubeconfig file if not exists
+  -h, --help            help for kubecm
   -m, --mac-notify      enable to display Mac notification banner
   -s, --silence-table   enable/disable output of context table on successful config update
-  -h, --help            help for kubecm
-      --ui-size int     number of list items to show in menu at once (default 4)
+  -u, --ui-size int     number of list items to show in menu at once (default 10)
 
 Use "kubecm [command] --help" for more information about a command.
 ```

@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="../../static/kubecm.png" title="KubeCM" alt="Kubecm" height="200" />
+    <img src="static/kubecm.png" title="KubeCM" alt="Kubecm" height="200" />
 </p>
 
 ![Go version](https://img.shields.io/github/go-mod/go-version/sunny0826/kubecm?style=flat-square&logo=go&color=fedcba)

@@ -229,6 +229,12 @@ kubecm registry add --name mycompany \
 kubecm registry add --name mycompany \
   --url git@github.com:myorg/kubeconfig-registry.git \
   --role devops
+
+# Add using a specific Git branch/ref (defaults to "main")
+kubecm registry add --name mycompany \
+  --url git@github.com:myorg/kubeconfig-registry.git \
+  --role devops \
+  --ref develop
 ```
 
 ### Sync
@@ -248,6 +254,8 @@ kubecm registry sync mycompany --dry-run
 
 ```bash
 kubecm registry list
+# or using the alias
+kubecm registry ls
 ```
 
 ### Update settings
@@ -263,10 +271,12 @@ kubecm registry update mycompany --var Username=jane.doe
 kubecm registry update mycompany --ref develop
 ```
 
+> **Note**: `kubecm registry update` only updates local configuration. Run `kubecm registry sync mycompany` afterwards to apply changes to your kubeconfig.
+
 ### Remove a registry
 
 ```bash
-# Remove registry and its managed contexts
+# Remove registry and its managed contexts (alias: rm)
 kubecm registry remove mycompany
 
 # Remove registry but keep kubeconfig contexts
@@ -275,7 +285,7 @@ kubecm registry remove mycompany --keep-contexts
 
 ## Local state
 
-kubecm stores registry state in `~/.kubecm/`:
+kubecm stores registry state in `~/.kubecm/` (or `$KUBECM_HOME` if set):
 
 ```
 ~/.kubecm/

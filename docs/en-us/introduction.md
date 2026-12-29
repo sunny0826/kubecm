@@ -11,6 +11,7 @@ It also supports kubeconfig management from cloud.
 - **Context Management**: Switch between Kubernetes **clusters** and **namespaces** in a single command.
 - **Merge-Kubeconfig**: Merge multiple kubeconfig files into one.
 - **Interactive Mode**: Interactively select the context you want to switch to.
+- **Registry**: Distribute kubeconfigs across teams using a [Git-backed registry](./registry.md).
 - **Multi-Platform**: Support Linux, macOS, and Windows.
 - **Auto-Completion**: Support auto-completion for Bash, Zsh, and Fish.
 
@@ -49,11 +50,11 @@ kubecm ns
 # change to namespace of kube-system
 kubecm ns kube-system
 ```
-![ns](../../static/ns-lates.gif)
+![ns](../static/ns-lates.gif)
 
 
 ### Interactive operation
 
 <script src="https://asciinema.org/a/vL1vJZA1KeeFka9C0Wx3SSWto.js" id="asciicast-vL1vJZA1KeeFka9C0Wx3SSWto" async="true"></script>
 
-more commands, please see [CLI References](./cli/kubecm_add.md)
+more commands, please see [CLI References](./cli/kubecm.md)
