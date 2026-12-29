@@ -638,3 +638,94 @@ func TestWriteConfigWithMultipleKubeconfigs(t *testing.T) {
 		assert.Equal(t, "second", entries[0].Name(), "only the selected file should be written")
 	}
 }
+
+func TestCheckValidContextKeepsSharedClusterAndAuthInfo(t *testing.T) {
+	config := &clientcmdapi.Config{
+		CurrentContext: "good-context",
+		AuthInfos: map[string]*clientcmdapi.AuthInfo{
+			"good-user":   {Token: "good-token"},
+			"orphan-user": {Token: "orphan-token"},
+		},
+		Clusters: map[string]*clientcmdapi.Cluster{
+			"shared-cluster": {Server: "https://example.com"},
+			"orphan-cluster": {Server: "https://orphan.example.com"},
+		},
+		Contexts: map[string]*clientcmdapi.Context{
+			"bad-context":         {AuthInfo: "missing-user", Cluster: "shared-cluster"},
+			"good-context":        {AuthInfo: "good-user", Cluster: "shared-cluster"},
+			"bad-cluster":         {AuthInfo: "good-user", Cluster: "missing-cluster"},
+			"bad-orphan-cluster":  {AuthInfo: "missing-user", Cluster: "orphan-cluster"},
+			"bad-orphan-authinfo": {AuthInfo: "orphan-user", Cluster: "missing-cluster"},
+			"nil-context":         nil,
+		},
+	}
+	got := CheckValidContext(true, config)
+	if _, ok := got.Contexts["good-context"]; !ok {
+		t.Fatalf("good context was removed: %#v", got.Contexts)
+	}
+	if _, ok := got.Clusters["shared-cluster"]; !ok {
+		t.Errorf("shared cluster was removed: %#v", got.Clusters)
+	}
+	if _, ok := got.AuthInfos["good-user"]; !ok {
+		t.Errorf("shared auth info was removed: %#v", got.AuthInfos)
+	}
+	if _, ok := got.Clusters["orphan-cluster"]; ok {
+		t.Errorf("unshared cluster should be pruned: %#v", got.Clusters)
+	}
+	if _, ok := got.AuthInfos["orphan-user"]; ok {
+		t.Errorf("unshared auth info should be pruned: %#v", got.AuthInfos)
+	}
+	if len(got.Contexts) != 1 {
+		t.Errorf("expected only the good context to remain, got %#v", got.Contexts)
+	}
+	if got.CurrentContext != "good-context" {
+		t.Errorf("valid CurrentContext should be preserved, got %q", got.CurrentContext)
+	}
+}
+
+func TestCheckValidContextClearsInvalidCurrentContext(t *testing.T) {
+	tests := []struct {
+		name           string
+		currentContext string
+	}{
+		{
+			name:           "removed invalid context",
+			currentContext: "bad-context",
+		},
+		{
+			name:           "removed nil context",
+			currentContext: "nil-context",
+		},
+		{
+			name:           "dangling current context",
+			currentContext: "nonexistent-context",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := &clientcmdapi.Config{
+				CurrentContext: tt.currentContext,
+				AuthInfos: map[string]*clientcmdapi.AuthInfo{
+					"good-user": {Token: "good-token"},
+				},
+				Clusters: map[string]*clientcmdapi.Cluster{
+					"good-cluster": {Server: "https://example.com"},
+				},
+				Contexts: map[string]*clientcmdapi.Context{
+					"good-context": {AuthInfo: "good-user", Cluster: "good-cluster"},
+					"bad-context":  {AuthInfo: "missing-user", Cluster: "good-cluster"},
+					"nil-context":  nil,
+				},
+			}
+
+			got := CheckValidContext(true, config)
+			if got.CurrentContext != "" {
+				t.Errorf("expected CurrentContext to be cleared, got %q", got.CurrentContext)
+			}
+			if _, ok := got.Contexts["good-context"]; !ok {
+				t.Errorf("good context was removed: %#v", got.Contexts)
+			}
+		})
+	}
+}

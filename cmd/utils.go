@@ -604,15 +604,22 @@ func compareKubeItems(a, b Needle) int {
 
 // CheckValidContext check and clean mismatched AuthInfo and Cluster
 func CheckValidContext(clear bool, config *clientcmdapi.Config) *clientcmdapi.Config {
+	removedClusters := make(map[string]bool)
+	removedAuthInfos := make(map[string]bool)
 	for key, obj := range config.Contexts {
+		if obj == nil {
+			delete(config.Contexts, key)
+			continue
+		}
 		if _, ok := config.AuthInfos[obj.AuthInfo]; !ok {
 			if clear {
 				printString(os.Stdout, fmt.Sprintf("clear lapsed AuthInfo [%s]\n", obj.AuthInfo))
 			} else {
 				printYellow(os.Stdout, fmt.Sprintf("WARNING: AuthInfo 「%s」 has no matching context 「%s」, please run `kubecm clear` to clean up this Context.\n", obj.AuthInfo, key))
 			}
+			removedClusters[obj.Cluster] = true
 			delete(config.Contexts, key)
-			delete(config.Clusters, obj.Cluster)
+			continue
 		}
 		if _, ok := config.Clusters[obj.Cluster]; !ok {
 			if clear {
@@ -620,8 +627,37 @@ func CheckValidContext(clear bool, config *clientcmdapi.Config) *clientcmdapi.Co
 			} else {
 				printYellow(os.Stdout, fmt.Sprintf("WARNING: Cluster 「%s」 has no matching context 「%s」, please run `kubecm clear` to clean up this Context.\n", obj.Cluster, key))
 			}
+			removedAuthInfos[obj.AuthInfo] = true
 			delete(config.Contexts, key)
-			delete(config.AuthInfos, obj.AuthInfo)
+		}
+	}
+	// Prune clusters and auth infos that no remaining context references.
+	// A cluster or user shared with a valid context must be kept even when
+	// another context referencing it was removed above.
+	referencedClusters := make(map[string]bool, len(config.Contexts))
+	referencedAuthInfos := make(map[string]bool, len(config.Contexts))
+	for _, obj := range config.Contexts {
+		referencedClusters[obj.Cluster] = true
+		referencedAuthInfos[obj.AuthInfo] = true
+	}
+	for name := range removedClusters {
+		if !referencedClusters[name] {
+			delete(config.Clusters, name)
+		}
+	}
+	for name := range removedAuthInfos {
+		if !referencedAuthInfos[name] {
+			delete(config.AuthInfos, name)
+		}
+	}
+	if config.CurrentContext != "" {
+		if _, ok := config.Contexts[config.CurrentContext]; !ok {
+			if clear {
+				printString(os.Stdout, fmt.Sprintf("clear lapsed CurrentContext [%s]\n", config.CurrentContext))
+			} else {
+				printYellow(os.Stdout, fmt.Sprintf("WARNING: CurrentContext 「%s」 has no matching context, please run `kubecm clear` to clean up.\n", config.CurrentContext))
+			}
+			config.CurrentContext = ""
 		}
 	}
 	return config
