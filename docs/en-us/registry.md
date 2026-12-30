@@ -267,11 +267,16 @@ kubecm registry update mycompany --role backend
 # Update a variable
 kubecm registry update mycompany --var Username=jane.doe
 
-# Change branch
-kubecm registry update mycompany --ref develop
+# Apply role and variable changes to the kubeconfig
+kubecm registry sync mycompany
 ```
 
-> **Note**: `kubecm registry update` only updates local configuration. Run `kubecm registry sync mycompany` afterwards to apply changes to your kubeconfig.
+The `--ref` flag saves the Git ref in the local configuration. It does not switch branches. `kubecm registry sync` still uses the existing checkout.
+
+```bash
+# Save a Git ref without switching branches
+kubecm registry update mycompany --ref develop
+```
 
 ### Remove a registry
 
