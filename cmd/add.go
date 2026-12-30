@@ -153,7 +153,20 @@ func (kc *KubeConfigOption) addToLocal(contextPrefix string, cover bool, selectC
 }
 
 func (kc *KubeConfigOption) handleContexts(oldConfig *clientcmdapi.Config, contextPrefix string, selectContext bool, contextTemplate []string, context []string) (*clientcmdapi.Config, error) {
+	// Resolve paths on copies for comparison. Keep the stored destination entries
+	// unchanged, but preserve the original location of imported files.
+	resolvedOld := oldConfig.DeepCopy()
+	if err := clientcmd.ResolveLocalPaths(resolvedOld); err != nil {
+		return nil, err
+	}
+	input := *kc
+	input.config = kc.config.DeepCopy()
+	if err := clientcmd.ResolveLocalPaths(input.config); err != nil {
+		return nil, err
+	}
+
 	newConfig := clientcmdapi.NewConfig()
+	suffix := importSuffix(oldConfig, kc.config)
 	var newName string
 	generatedName := make(map[string]int)
 
@@ -198,7 +211,7 @@ func (kc *KubeConfigOption) handleContexts(oldConfig *clientcmdapi.Config, conte
 		if quitNewName {
 			continue
 		}
-		itemConfig := kc.handleContext(oldConfig, newName, ctx)
+		itemConfig := input.handleContext(resolvedOld, newName, ctx, suffix)
 		newConfig = appendConfig(newConfig, itemConfig)
 		fmt.Printf("Add Context: %s \n", newName)
 	}
@@ -297,13 +310,31 @@ func isOtherAuthInfo(oldAuthInfo, newAuthInfo *clientcmdapi.AuthInfo) bool {
 	return !reflect.DeepEqual(oldAuthInfo, newAuthInfo)
 }
 
-func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
-	name string, ctx *clientcmdapi.Context) *clientcmdapi.Config {
+// importSuffix uses one suffix per input so contexts sharing a source name keep
+// sharing it after a collision. Do not allocate a name already used by either config.
+func importSuffix(oldConfig, input *clientcmdapi.Config) string {
+	for {
+		suffix := "-" + rand.String(10)
+		if canSuffixNames(oldConfig.Clusters, input.Clusters, suffix) && canSuffixNames(oldConfig.AuthInfos, input.AuthInfos, suffix) {
+			return suffix
+		}
+	}
+}
 
-	var (
-		clusterNameSuffix string
-		userNameSuffix    string
-	)
+func canSuffixNames[T any](oldEntries, input map[string]T, suffix string) bool {
+	for name := range input {
+		if _, exists := oldEntries[name+suffix]; exists {
+			return false
+		}
+		if _, exists := input[name+suffix]; exists {
+			return false
+		}
+	}
+	return true
+}
+
+func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
+	name string, ctx *clientcmdapi.Context, suffix string) *clientcmdapi.Config {
 
 	newConfig := clientcmdapi.NewConfig()
 	bothExistInSameContext, justClusterNameExist, justUserNameExist := checkClusterAndUserName(oldConfig, ctx.Cluster, ctx.AuthInfo)
@@ -317,7 +348,7 @@ func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
 
 	// deep copy and clear CA data
 	cluster := kc.config.Clusters[newCtx.Cluster].DeepCopy()
-	if kc.insecureSkipTLSVerify {
+	if cluster != nil && kc.insecureSkipTLSVerify {
 		cluster.InsecureSkipTLSVerify = true
 		cluster.CertificateAuthority = ""
 		cluster.CertificateAuthorityData = nil
@@ -333,41 +364,20 @@ func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
 		justUserNameExist = true
 	}
 
-	suffix := rand.String(10)
-
 	if justClusterNameExist {
-		clusterNameSuffix = "-" + suffix
+		newCtx.Cluster += suffix
 	}
 	if justUserNameExist {
-		userNameSuffix = "-" + suffix
+		newCtx.AuthInfo += suffix
 	}
 
-	userName := fmt.Sprintf("%v%v", ctx.AuthInfo, userNameSuffix)
-	clusterName := fmt.Sprintf("%v%v", ctx.Cluster, clusterNameSuffix)
-
-	var clusterInfoExist, userInfoExist bool
-	for _, oldCluster := range oldConfig.Clusters {
-		if reflect.DeepEqual(oldCluster, cluster) {
-			clusterInfoExist = true
-		}
+	if cluster != nil && oldConfig.Clusters[newCtx.Cluster] == nil {
+		newConfig.Clusters[newCtx.Cluster] = cluster
 	}
-	if !clusterInfoExist {
-		newConfig.Clusters[clusterName] = cluster
+	if user := kc.config.AuthInfos[ctx.AuthInfo]; user != nil && oldConfig.AuthInfos[newCtx.AuthInfo] == nil {
+		newConfig.AuthInfos[newCtx.AuthInfo] = user
 	}
-
-	for _, oldUser := range oldConfig.AuthInfos {
-		if reflect.DeepEqual(oldUser, kc.config.AuthInfos[newCtx.AuthInfo]) {
-			userInfoExist = true
-		}
-	}
-	if !userInfoExist {
-		newConfig.AuthInfos[userName] = kc.config.AuthInfos[newCtx.AuthInfo]
-	}
-
 	newConfig.Contexts[name] = newCtx
-	newConfig.Contexts[name].AuthInfo = userName
-	newConfig.Contexts[name].Cluster = clusterName
-
 	return newConfig
 }
 
