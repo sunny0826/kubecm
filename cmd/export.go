@@ -41,6 +41,10 @@ func (ec *ExportCommand) runExport(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Relative paths, such as certificate-authority, are relative to this file.
+	if err := clientcmd.ResolveLocalPaths(config); err != nil {
+		return err
+	}
 	if len(args) == 0 {
 		confirm, kubeName, err := selectExportContext(config)
 		if err != nil {

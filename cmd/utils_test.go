@@ -639,6 +639,26 @@ func TestWriteConfigWithMultipleKubeconfigs(t *testing.T) {
 	}
 }
 
+func TestWriteConfigResolvesPathsInCurrentDirectory(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "home", "config")
+	config := clientcmdapi.NewConfig()
+	config.Clusters["team"] = &clientcmdapi.Cluster{CertificateAuthority: "ca.crt"}
+	config.AuthInfos["dev"] = &clientcmdapi.AuthInfo{ClientCertificate: "dev.crt", ClientKey: "dev.key"}
+	assert.NoError(t, clientcmd.WriteToFile(*config, source))
+	loaded, err := clientcmd.LoadFromFile(source)
+	assert.NoError(t, err)
+
+	t.Chdir(t.TempDir())
+	assert.NoError(t, WriteConfig(false, source, loaded))
+
+	got, err := clientcmd.LoadFromFile("kubecm.config")
+	assert.NoError(t, err)
+	assert.Equal(t, filepath.Join(dir, "home", "ca.crt"), got.Clusters["team"].CertificateAuthority)
+	assert.Equal(t, filepath.Join(dir, "home", "dev.crt"), got.AuthInfos["dev"].ClientCertificate)
+	assert.Equal(t, filepath.Join(dir, "home", "dev.key"), got.AuthInfos["dev"].ClientKey)
+}
+
 func TestCheckValidContextKeepsSharedClusterAndAuthInfo(t *testing.T) {
 	config := &clientcmdapi.Config{
 		CurrentContext: "good-context",

@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -90,6 +91,70 @@ func TestMergeCommand(t *testing.T) {
 						t.Errorf("Expected context %s not found in merged config: %s",
 							expectedCtx, listOutput)
 					}
+				}
+			}
+		})
+	}
+}
+
+// TestRelativeCertificatePaths tests that contexts still point at their
+// certificates after 'add', 'merge' and 'export' put them in another directory
+func TestRelativeCertificatePaths(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping e2e test in short mode")
+	}
+
+	source := filepath.Join(t.TempDir(), "team.yaml")
+	content := `apiVersion: v1
+kind: Config
+current-context: team
+clusters:
+- name: team
+  cluster:
+    server: https://team.example.com:6443
+    certificate-authority: ca.crt
+contexts:
+- name: team
+  context:
+    cluster: team
+    user: dev
+users:
+- name: dev
+  user:
+    client-certificate: pki/dev.crt
+    client-key: pki/dev.key
+`
+	if err := os.WriteFile(source, []byte(content), 0600); err != nil {
+		t.Fatalf("Failed to write kubeconfig: %v", err)
+	}
+
+	tests := []struct {
+		name string
+		args func(target string) []string
+	}{
+		{"add", func(target string) []string { return []string{"add", "-c", "-f", source, "--config", target} }},
+		{"merge", func(target string) []string { return []string{"merge", "-y", source, "--config", target} }},
+		{"export", func(target string) []string { return []string{"export", "-f", target, "team", "--config", source} }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			target := CreateTestKubeconfig(t, "config", "other", "other")
+			if output, err := RunKubecm(t, tt.args(target)...); err != nil {
+				t.Fatalf("Unexpected error: %v, output: %s", err, output)
+			}
+			got, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatalf("Failed to read %s: %v", target, err)
+			}
+			for key, file := range map[string]string{
+				"certificate-authority": "ca.crt",
+				"client-certificate":    "pki/dev.crt",
+				"client-key":            "pki/dev.key",
+			} {
+				want := key + ": " + filepath.Join(filepath.Dir(source), file) + "\n"
+				if !strings.Contains(string(got), want) {
+					t.Errorf("Expected %q in:\n%s", want, got)
 				}
 			}
 		})
