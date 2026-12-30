@@ -97,7 +97,6 @@ e2e-kind: e2e-build
 
 # Create a single Kind cluster for local real-cluster e2e tests
 e2e-kind-up:
-	@mkdir -p "$(dir $(KIND_E2E_KUBECONFIG))"
 	@if kind get clusters | grep -qx "$(KIND_CLUSTER_NAME)"; then \
 		echo "Kind cluster '$(KIND_CLUSTER_NAME)' already exists"; \
 	else \
