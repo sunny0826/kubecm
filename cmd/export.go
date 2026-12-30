@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 
 	"github.com/spf13/cobra"
@@ -41,6 +42,21 @@ func (ec *ExportCommand) runExport(args []string) error {
 	if err != nil {
 		return err
 	}
+	file, _ := ec.command.Flags().GetString("file")
+	sourceDir, err := filepath.Abs(filepath.Dir(kubeconfig))
+	if err != nil {
+		return err
+	}
+	targetDir, err := filepath.Abs(filepath.Dir(file))
+	if err != nil {
+		return err
+	}
+	// Keep local references relative when the exported config stays in the same directory.
+	if sourceDir != targetDir {
+		if err := clientcmd.ResolveLocalPaths(config); err != nil {
+			return err
+		}
+	}
 	if len(args) == 0 {
 		confirm, kubeName, err := selectExportContext(config)
 		if err != nil {
@@ -61,7 +77,6 @@ func (ec *ExportCommand) runExport(args []string) error {
 		}
 	}
 
-	file, _ := ec.command.Flags().GetString("file")
 	err = clientcmd.WriteToFile(*config, file)
 	if err != nil {
 		return err

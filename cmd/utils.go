@@ -456,6 +456,10 @@ func WriteConfig(cover bool, file string, outConfig *clientcmdapi.Config) error 
 		}
 
 	} else {
+		// This file is in the current directory, so relative paths have to become absolute.
+		if err := clientcmd.ResolveLocalPaths(outConfig); err != nil {
+			return err
+		}
 		err := clientcmd.WriteToFile(*outConfig, "kubecm.config")
 		if err != nil {
 			return err
