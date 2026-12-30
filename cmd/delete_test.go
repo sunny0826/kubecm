@@ -92,3 +92,29 @@ func Test_deleteContext(t *testing.T) {
 		})
 	}
 }
+
+func TestDeleteCurrentContextClearsCurrentContext(t *testing.T) {
+	config := &clientcmdapi.Config{
+		CurrentContext: "root-context",
+		AuthInfos:      map[string]*clientcmdapi.AuthInfo{"black-user": {Token: "t"}},
+		Clusters:       map[string]*clientcmdapi.Cluster{"pig-cluster": {Server: "http://pig.org:8080"}},
+		Contexts: map[string]*clientcmdapi.Context{
+			"root-context":    {AuthInfo: "black-user", Cluster: "pig-cluster"},
+			"federal-context": {AuthInfo: "black-user", Cluster: "pig-cluster"},
+		},
+	}
+	if err := deleteContext([]string{"root-context"}, config); err != nil {
+		t.Fatal(err)
+	}
+	if config.CurrentContext != "" {
+		t.Errorf("CurrentContext = %q, want empty after deleting it", config.CurrentContext)
+	}
+	// Range delete clears it too.
+	config.CurrentContext = "federal-context"
+	if err := rangeDeleteContexts([]string{"federal-context"}, config); err != nil {
+		t.Fatal(err)
+	}
+	if config.CurrentContext != "" {
+		t.Errorf("CurrentContext = %q, want empty after range-deleting it", config.CurrentContext)
+	}
+}
