@@ -1,140 +1,61 @@
 # Testing Guide
 
-This directory contains the testing infrastructure for kubecm.
+This directory contains the end-to-end testing infrastructure for `kubecm`.
 
-## Test Types
+## Test Tiers
 
-### Unit Tests
-Unit tests are located in the `cmd/` and `pkg/` directories alongside the code they test. They test individual functions and components in isolation.
+### 1. Unit Tests (`cmd/`, `pkg/`)
+Fast isolated tests alongside the production code.
 
-**Running unit tests:**
 ```bash
 make test
+go test -race ./pkg/...
 ```
 
-### E2E Tests
-End-to-end tests are located in `test/e2e/` and test the complete kubecm binary with realistic workflows. These tests validate that different components work together correctly.
+### 2. Offline Go E2E Tests (`test/e2e/`)
+Black-box tests against the compiled `kubecm` binary with isolated `KUBECONFIG` / `KUBECM_HOME` and structured `clientcmd` kubeconfig assertions. Requires no Docker or Kubernetes cluster.
 
-**Running e2e tests:**
 ```bash
-# Using make
 make e2e-test
-
-# Using the test runner script
-./test/run-e2e.sh
-
-# Manual execution
-export KUBECM_BIN=$(pwd)/bin/kubecm
-cd test/e2e
-go test -v ./...
+# or directly (TestMain auto-builds kubecm if KUBECM_BIN is unset)
+go test -v ./test/e2e/...
+# or via runner script
+./test/run-e2e.sh -v
 ```
 
-See [test/e2e/README.md](e2e/README.md) for detailed information about e2e tests.
+### 3. Kind Real-Cluster Go E2E Tests (`test/e2e/kind_test.go`, `//go:build kind`)
+Validates commands that talk to a live Kubernetes API server (`list` status/summary, `namespace`, `create` CSR/RBAC + `kubectl auth can-i`, and `kubectl` verification after `rename`/`merge`/`switch`/`export`).
+
+```bash
+make e2e-kind-up
+make e2e-kind
+make e2e-kind-down
+```
+
+See [test/e2e/README.md](e2e/README.md) for detailed authoring and debugging instructions.
 
 ## Test Organization
 
-```
+```text
 test/
-├── e2e/                    # End-to-end tests
-│   ├── README.md          # E2E testing documentation
-│   ├── e2e_test.go        # Test setup/teardown
-│   ├── utils.go           # Helper functions
-│   ├── basic_test.go      # Tests for basic commands
-│   └── advanced_test.go   # Tests for advanced commands
-└── run-e2e.sh             # E2E test runner script
+├── e2e/
+│   ├── README.md                    # E2E testing guide
+│   ├── e2e_test.go                  # TestMain binary setup/auto-build
+│   ├── harness_test.go              # Isolated runner, fixtures, kubeconfig assertions
+│   ├── basic_test.go                # add, list, switch, delete
+│   ├── delete_range_test.go         # delete range (prefix/suffix/contains)
+│   ├── config_ops_test.go           # merge, rename, export, clear, global flags
+│   ├── cli_meta_test.go             # version, completion, cloud error paths
+│   ├── registry_helpers_test.go     # Local Git registry fixtures
+│   ├── registry_lifecycle_test.go   # Registry add/list/sync/update/remove lifecycle
+│   ├── registry_errors_test.go      # Registry error cases
+│   ├── registry_users_test.go       # Registry users/ & clusters/ overrides
+│   └── kind_test.go                 # Real Kind cluster tests (//go:build kind)
+└── run-e2e.sh                       # Thin CLI wrapper for local runs
 ```
 
-## CI/CD Integration
+## CI Integration
 
-Tests run automatically in GitHub Actions:
-
-- **Unit tests**: Run on every push and PR via `.github/workflows/go.yaml`
-- **E2E tests (local)**: Run on every push and PR via `.github/workflows/e2e-test.yaml`
-- **E2E tests (Kind)**: Integration tests with real Kubernetes clusters
-
-## Writing Tests
-
-### Unit Tests
-
-Follow Go's standard testing conventions:
-
-```go
-func TestMyFunction(t *testing.T) {
-    got := MyFunction("input")
-    want := "expected output"
-    if got != want {
-        t.Errorf("got %v, want %v", got, want)
-    }
-}
-```
-
-### E2E Tests
-
-Use table-driven tests and the provided helper functions:
-
-```go
-func TestMyCommand(t *testing.T) {
-    if testing.Short() {
-        t.Skip("Skipping e2e test in short mode")
-    }
-
-    tests := []struct {
-        name    string
-        args    []string
-        wantErr bool
-    }{
-        // test cases
-    }
-
-    for _, tt := range tests {
-        t.Run(tt.name, func(t *testing.T) {
-            // Setup
-            config := CreateTestKubeconfig(t, "test.yaml", "cluster", "context")
-            
-            // Execute
-            output, err := RunKubecmWithEnv(t, 
-                map[string]string{"KUBECONFIG": config}, 
-                tt.args...)
-            
-            // Verify
-            // ...
-        })
-    }
-}
-```
-
-## Best Practices
-
-1. **Keep tests independent**: Each test should be able to run in isolation
-2. **Use descriptive names**: Test names should clearly describe what they test
-3. **Test both success and failure**: Include both positive and negative test cases
-4. **Clean up resources**: Use `t.TempDir()` for temporary files
-5. **Use table-driven tests**: Organize multiple test cases in a slice
-6. **Log helpful information**: Use `t.Logf()` to provide context for failures
-
-## Debugging Tests
-
-```bash
-# Run specific test
-go test -v -run TestSpecificTest ./test/e2e/
-
-# Enable verbose output
-go test -v ./test/e2e/
-
-# Run with increased timeout
-go test -timeout 20m ./test/e2e/
-
-# Skip long-running tests
-go test -short ./test/e2e/
-```
-
-## Contributing
-
-When adding new features:
-
-1. Write unit tests for new functions
-2. Add e2e tests for new commands or major workflows
-3. Ensure all tests pass before submitting PR
-4. Update documentation if needed
-
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for more information.
+- **Unit tests & lint**: `.github/workflows/go.yaml` on every push and PR.
+- **PR / master E2E**: `.github/workflows/e2e-test.yaml` runs `e2e-go` (offline) and `e2e-kind` (single modern Kind cluster) on `ubuntu-latest`.
+- **Pre-release cross-platform E2E**: `.github/workflows/release.yaml` gates `goreleaser` with `e2e-cross-platform` across `ubuntu-latest`, `macos-latest`, and `windows-latest` on `v*` tags.

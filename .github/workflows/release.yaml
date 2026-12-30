@@ -7,13 +7,37 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
-  # packages: write
-  # issues: write
+  contents: read
 
 jobs:
+  e2e-cross-platform:
+    name: Pre-Release E2E (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Go
+        uses: jdx/mise-action@v5.7.0
+        with:
+          install_args: go
+      - name: Run Go E2E tests
+        run: mise exec -- go test -v -count=1 -timeout 10m ./test/e2e/...
+
   goreleaser:
+    needs:
+      - e2e-cross-platform
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7

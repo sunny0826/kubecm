@@ -1,4 +1,7 @@
-.PHONY: build clean e2e-test
+.PHONY: build clean test lint fmt vet e2e-build e2e-test e2e-test-only e2e-kind e2e-kind-up e2e-kind-down
+
+KIND_CLUSTER_NAME ?= kubecm-e2e
+KIND_E2E_KUBECONFIG ?= $(CURDIR)/tmp/kind-$(KIND_CLUSTER_NAME)-kubeconfig.yaml
 
 # get tag of kubecm
 KUBECM_VERSION=$(shell git describe --tags `git rev-list --tags --max-count=1`)
@@ -77,15 +80,32 @@ e2e-build:
 	mkdir -p bin
 	$(GO) build $(GO_FLAGS) -o bin/kubecm .
 
-# Run e2e tests
+# Run offline Go e2e tests (no cluster required)
 e2e-test: e2e-build
-	@echo "Running e2e tests..."
-	@export KUBECM_BIN=$(PWD)/bin/kubecm && cd test/e2e && go test -v -timeout 10m ./...
+	@echo "Running offline Go e2e tests..."
+	KUBECM_BIN="$(CURDIR)/bin/kubecm" $(GO) test -v -count=1 -timeout 10m ./test/e2e/...
 
-# Run e2e tests without rebuilding
+# Run offline Go e2e tests without rebuilding
 e2e-test-only:
-	@echo "Running e2e tests (without rebuilding)..."
-	@export KUBECM_BIN=$(PWD)/bin/kubecm && cd test/e2e && go test -v -timeout 10m ./...
+	@echo "Running offline Go e2e tests (without rebuilding)..."
+	KUBECM_BIN="$(CURDIR)/bin/kubecm" $(GO) test -v -count=1 -timeout 10m ./test/e2e/...
+
+# Run Kind real-cluster Go e2e tests
+e2e-kind: e2e-build
+	@echo "Running Kind real-cluster Go e2e tests..."
+	KUBECM_BIN="$(CURDIR)/bin/kubecm" KIND_CLUSTER_NAME="$(KIND_CLUSTER_NAME)" $(GO) test -v -count=1 -tags=kind -run '^TestKind' -timeout 15m ./test/e2e/...
+
+# Create a single Kind cluster for local real-cluster e2e tests
+e2e-kind-up:
+	@if kind get clusters | grep -qx "$(KIND_CLUSTER_NAME)"; then \
+		echo "Kind cluster '$(KIND_CLUSTER_NAME)' already exists"; \
+	else \
+		kind create cluster --name "$(KIND_CLUSTER_NAME)" --kubeconfig "$(KIND_E2E_KUBECONFIG)" --wait 300s; \
+	fi
+
+# Delete the local Kind e2e test cluster
+e2e-kind-down:
+	kind delete cluster --name "$(KIND_CLUSTER_NAME)" --kubeconfig "$(KIND_E2E_KUBECONFIG)"
 
 doc-gen:
 ifneq ($(wildcard "docs/en-us/cli"),)

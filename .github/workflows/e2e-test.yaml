@@ -7,26 +7,35 @@ on:
     paths:
       - '**.go'
       - '**.yaml'
+      - '**.yml'
       - '**.mod'
       - '**.sum'
+      - 'test/**'
       - 'mise.toml'
       - 'Makefile'
   pull_request:
     paths:
       - '**.go'
       - '**.yaml'
+      - '**.yml'
       - '**.mod'
       - '**.sum'
+      - 'test/**'
       - 'mise.toml'
       - 'Makefile'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
-  # Go-based e2e tests (local environment)
-  e2e-local:
-    name: E2E Tests (Local)
+  # Fast offline Go E2E tests (no cluster dependency)
+  e2e-go:
+    name: E2E Tests (Go Offline)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -36,163 +45,36 @@ jobs:
         with:
           install_args: go
 
-      - name: Run e2e tests
-        run: |
-          mise exec -- make e2e-test
+      - name: Run offline Go E2E tests
+        run: mise exec -- make e2e-test
 
-  # Kind-based integration tests (with real clusters)
-  kind:
+  # Real-cluster Go E2E tests backed by a single modern Kind cluster
+  e2e-kind:
+    name: E2E Tests (Kind Cluster)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
+      - name: Checkout code
+        uses: actions/checkout@v7
 
-      - name: Get current date
-        id: date
-        run: echo "date=$(date +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Go
+      - name: Setup Go, Kind, and kubectl
         uses: jdx/mise-action@v5.7.0
         with:
-          install_args: go
+          install_args: go kind kubectl
 
-      - name: Get dependencies
-        run: |
-          mise exec -- go mod download
+      - name: Create Kind cluster
+        run: mise exec -- kind create cluster --name kubecm-e2e --kubeconfig "${RUNNER_TEMP}/kind-kubeconfig.yaml" --wait 300s
 
-      - name: Go build
-        run: |
-          mise exec -- go build -ldflags="-X github.com/sunny0826/kubecm/version.Version=${{ github.run_id }} \
-          -X github.com/sunny0826/kubecm/version.GitRevision=${{ github.sha }} \
-          -X 'github.com/sunny0826/kubecm/version.BuildDate=${{ steps.date.outputs.date }}'" \
-          -o bin/kubecm .
+      - name: Run Kind Go E2E tests
+        env:
+          KIND_KUBECONFIG: ${{ runner.temp }}/kind-kubeconfig.yaml
+        run: mise exec -- make e2e-kind
 
-      - name: Setup Kind
+      - name: Collect Kind diagnostics on failure
+        if: failure()
         run: |
-          curl -Lo ./kind "https://kind.sigs.k8s.io/dl/v0.20.0/kind-linux-amd64"
-          chmod +x ./kind
-          sudo mv ./kind /usr/local/bin/kind
-          kind create cluster --name kind --wait 300s
+          mise exec -- kind get clusters || true
+          mise exec -- kubectl --kubeconfig "${RUNNER_TEMP}/kind-kubeconfig.yaml" get nodes,pods -A || true
 
-      - name: Setup 2nd Kind
-        run: |
-          kind create cluster --image kindest/node:v1.24.15 --name 2nd-kind --kubeconfig 2nd-kind
-          kind get clusters
-
-      - name: Setup 3rd Kind
-        run: |
-          kind create cluster --image kindest/node:v1.21.14 --name 3rd-kind --kubeconfig 3rd-kind
-          kind get clusters
-
-      - name: Setup test contexts for delete range
-        run: |
-          # Range deletion only needs distinct context names, not extra control planes.
-          for name in dev-foo foo-prod foo-staging-bar; do
-            cp 3rd-kind "$name"
-            bin/kubecm rename kind-3rd-kind "kind-$name" --config "$name" --silence-table
-          done
-
-      - name: E2E Test
-        run: |
-          bin/kubecm version
-          echo "********************************************************************************"
-          echo "Running kubecm add..."
-          echo "********************************************************************************"
-          bin/kubecm add -cf 2nd-kind
-          bin/kubecm add -cf 3rd-kind --context-prefix 3rd
-          echo "********************************************************************************"
-          echo "Running kubecm merge multiple kubeconfig..."
-          echo "********************************************************************************"
-          bin/kubecm merge -y 2nd-kind 3rd-kind --config multi.config
-          cat multi.config
-          echo "********************************************************************************"
-          echo "Running kubecm merge in dir..."
-          echo "********************************************************************************"
-          mkdir -p tmp/kubecm-merge
-          cp -r 2nd-kind tmp/kubecm-merge/2nd-kind
-          cp -r 3rd-kind tmp/kubecm-merge/3rd-kind
-          bin/kubecm merge -f tmp/kubecm-merge -y --config merge.config
-          cat merge.config
-          echo "********************************************************************************"
-          echo "Setup long server url cluster..."
-          echo "********************************************************************************"
-          cat <<EOF > long-server.yaml
-          apiVersion: v1
-          clusters:
-          - cluster:
-              server: https://very-long-domain-name-that-is-extremely-long-and-annoying-to-read-in-the-terminal-output-because-it-wraps-around.example.com:6443
-            name: long-server-cluster
-          contexts:
-          - context:
-              cluster: long-server-cluster
-              user: user
-            name: long-server-context
-          current-context: long-server-context
-          kind: Config
-          preferences: {}
-          users:
-          - name: user
-            user:
-              token: token
-          EOF
-          bin/kubecm add -cf long-server.yaml
-          echo "********************************************************************************"
-          echo "Running kubecm ls (with short server)..."
-          echo "********************************************************************************"
-          bin/kubecm list --short-server
-          echo "********************************************************************************"
-          echo "Running kubecm switch..."
-          echo "********************************************************************************"
-          bin/kubecm s 3rd-kind-3rd-kind
-          echo "********************************************************************************"
-          echo "Running kubecm delete..."
-          echo "********************************************************************************"
-          bin/kubecm d kind-kind
-          echo "********************************************************************************"
-          echo "Adding test contexts to kubecm for delete range tests..."
-          echo "********************************************************************************"
-          bin/kubecm add -cf dev-foo
-          bin/kubecm add -cf foo-prod
-          bin/kubecm add -cf foo-staging-bar
-          echo "Context list (no server column) after adding kind test clusters:"
-          bin/kubecm list --no-server
-          echo "********************************************************************************"
-          echo "Test prefix mode: delete contexts starting with 'kind-dev-'"
-          echo "********************************************************************************"
-          bin/kubecm delete range kind-dev- -y
-          echo "********************************************************************************"
-          echo "Test suffix mode: delete contexts ending with 'prod'"
-          echo "********************************************************************************"
-          bin/kubecm delete range --mode suffix prod -y
-          echo "********************************************************************************"
-          echo "Test contains mode: delete contexts containing 'staging'"
-          echo "********************************************************************************"
-          bin/kubecm delete range --mode contains staging -y
-          echo "********************************************************************************"
-          echo "Running kubecm global flag --config..."
-          echo "********************************************************************************"
-          bin/kubecm s kind-2nd-kind --config merge.config
-          echo "********************************************************************************"
-          echo "Running kubecm namespace..."
-          echo "********************************************************************************"
-          bin/kubecm ns kube-system
-          echo "********************************************************************************"
-          echo "Running kubecm list from env KUBECONFIG..."
-          echo "********************************************************************************"
-          echo "default config"
-          bin/kubecm ls
-          echo "set env"
-          export KUBECONFIG="$PWD/multi.config"
-          bin/kubecm s kind-2nd-kind
-          echo "********************************************************************************"
-          echo "Running kubecm rename..."
-          echo "********************************************************************************"
-          bin/kubecm rename kind-2nd-kind kind-2nd-kind-new      
-          echo "********************************************************************************"
-          echo "Running kubecm create..."
-          echo "********************************************************************************"
-          bin/kubecm create --user e2e --namespace default --cluster-role view --context-name kind-2nd-kind
-          kubectl get all --kubeconfig e2e-kubeconfig.yaml
+      - name: Cleanup Kind cluster
+        if: always()
+        run: mise exec -- kind delete cluster --name kubecm-e2e --kubeconfig "${RUNNER_TEMP}/kind-kubeconfig.yaml" || true
