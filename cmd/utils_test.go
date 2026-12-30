@@ -272,6 +272,18 @@ func TestKubeconfigSplitter(t *testing.T) {
 			want: []string{"$HOME/Downloads/kubeconfig-6.yaml"},
 		},
 		{
+			name: "trailing separator linux",
+			GoOs: kubecmVersion.Linux,
+			args: args{kubeconfig: "/Users/user123/.kube/config:"},
+			want: []string{"/Users/user123/.kube/config"},
+		},
+		{
+			name: "empty kubeconfig linux",
+			GoOs: kubecmVersion.Linux,
+			args: args{kubeconfig: ""},
+			want: []string{},
+		},
+		{
 			name: "two kubeconfig windows",
 			GoOs: kubecmVersion.Windows,
 			args: args{kubeconfig: "/Users/user123/.kube/config;$HOME/Downloads/kubeconfig-6.yaml"},

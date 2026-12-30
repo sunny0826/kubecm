@@ -598,7 +598,13 @@ func KubeconfigSplitter(kubeconfig string) []string {
 	default:
 		splitter = kubecmVersion.KubeConfigSplitter[kubecmVersion.Others]
 	}
-	return strings.Split(kubeconfig, splitter)
+	files := make([]string, 0)
+	for _, file := range strings.Split(kubeconfig, splitter) {
+		if file != "" {
+			files = append(files, file)
+		}
+	}
+	return files
 
 }
 
