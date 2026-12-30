@@ -153,7 +153,20 @@ func (kc *KubeConfigOption) addToLocal(contextPrefix string, cover bool, selectC
 }
 
 func (kc *KubeConfigOption) handleContexts(oldConfig *clientcmdapi.Config, contextPrefix string, selectContext bool, contextTemplate []string, context []string) (*clientcmdapi.Config, error) {
+	// Resolve paths on copies for comparison. Keep the stored destination entries
+	// unchanged, but preserve the original location of imported files.
+	resolvedOld := oldConfig.DeepCopy()
+	if err := clientcmd.ResolveLocalPaths(resolvedOld); err != nil {
+		return nil, err
+	}
+	input := *kc
+	input.config = kc.config.DeepCopy()
+	if err := clientcmd.ResolveLocalPaths(input.config); err != nil {
+		return nil, err
+	}
+
 	newConfig := clientcmdapi.NewConfig()
+	suffix := importSuffix(oldConfig, kc.config)
 	var newName string
 	generatedName := make(map[string]int)
 
@@ -198,7 +211,7 @@ func (kc *KubeConfigOption) handleContexts(oldConfig *clientcmdapi.Config, conte
 		if quitNewName {
 			continue
 		}
-		itemConfig := kc.handleContext(oldConfig, newName, ctx)
+		itemConfig := input.handleContext(resolvedOld, newName, ctx, suffix)
 		newConfig = appendConfig(newConfig, itemConfig)
 		fmt.Printf("Add Context: %s \n", newName)
 	}
@@ -277,13 +290,51 @@ func (kc *KubeConfigOption) isSameKubeConfigAlreadyExist(oldConfig *clientcmdapi
 	return reflect.DeepEqual(oldCluster, kc.config.Clusters[ctx.Cluster]) && reflect.DeepEqual(oldUser, kc.config.AuthInfos[ctx.AuthInfo])
 }
 
-func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
-	name string, ctx *clientcmdapi.Context) *clientcmdapi.Config {
+// isOtherCluster return true if both clusters exist and differ in more than the file they come from
+func isOtherCluster(oldCluster, newCluster *clientcmdapi.Cluster) bool {
+	if oldCluster == nil || newCluster == nil {
+		return false
+	}
+	oldCluster = oldCluster.DeepCopy()
+	oldCluster.LocationOfOrigin = newCluster.LocationOfOrigin
+	return !reflect.DeepEqual(oldCluster, newCluster)
+}
 
-	var (
-		clusterNameSuffix string
-		userNameSuffix    string
-	)
+// isOtherAuthInfo return true if both users exist and differ in more than the file they come from
+func isOtherAuthInfo(oldAuthInfo, newAuthInfo *clientcmdapi.AuthInfo) bool {
+	if oldAuthInfo == nil || newAuthInfo == nil {
+		return false
+	}
+	oldAuthInfo = oldAuthInfo.DeepCopy()
+	oldAuthInfo.LocationOfOrigin = newAuthInfo.LocationOfOrigin
+	return !reflect.DeepEqual(oldAuthInfo, newAuthInfo)
+}
+
+// importSuffix uses one suffix per input so contexts sharing a source name keep
+// sharing it after a collision. Do not allocate a name already used by either config.
+func importSuffix(oldConfig, input *clientcmdapi.Config) string {
+	for {
+		suffix := "-" + rand.String(10)
+		if canSuffixNames(oldConfig.Clusters, input.Clusters, suffix) && canSuffixNames(oldConfig.AuthInfos, input.AuthInfos, suffix) {
+			return suffix
+		}
+	}
+}
+
+func canSuffixNames[T any](oldEntries, input map[string]T, suffix string) bool {
+	for name := range input {
+		if _, exists := oldEntries[name+suffix]; exists {
+			return false
+		}
+		if _, exists := input[name+suffix]; exists {
+			return false
+		}
+	}
+	return true
+}
+
+func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
+	name string, ctx *clientcmdapi.Context, suffix string) *clientcmdapi.Config {
 
 	newConfig := clientcmdapi.NewConfig()
 	bothExistInSameContext, justClusterNameExist, justUserNameExist := checkClusterAndUserName(oldConfig, ctx.Cluster, ctx.AuthInfo)
@@ -293,50 +344,40 @@ func (kc *KubeConfigOption) handleContext(oldConfig *clientcmdapi.Config,
 			return newConfig
 		}
 	}
-	suffix := rand.String(10)
-
-	if justClusterNameExist {
-		clusterNameSuffix = "-" + suffix
-	}
-	if justUserNameExist {
-		userNameSuffix = "-" + suffix
-	}
-
-	userName := fmt.Sprintf("%v%v", ctx.AuthInfo, userNameSuffix)
-	clusterName := fmt.Sprintf("%v%v", ctx.Cluster, clusterNameSuffix)
 	newCtx := ctx.DeepCopy()
 
 	// deep copy and clear CA data
 	cluster := kc.config.Clusters[newCtx.Cluster].DeepCopy()
-	if kc.insecureSkipTLSVerify {
+	if cluster != nil && kc.insecureSkipTLSVerify {
 		cluster.InsecureSkipTLSVerify = true
 		cluster.CertificateAuthority = ""
 		cluster.CertificateAuthorityData = nil
 	}
 
-	var clusterInfoExist, userInfoExist bool
-	for _, oldCluster := range oldConfig.Clusters {
-		if reflect.DeepEqual(oldCluster, cluster) {
-			clusterInfoExist = true
-		}
+	// A name can also belong to a cluster or user without a context, which
+	// `kubectl config delete-context` leaves behind. appendConfig keeps that old
+	// entry, so the new context must not refer to it.
+	if isOtherCluster(oldConfig.Clusters[ctx.Cluster], cluster) {
+		justClusterNameExist = true
 	}
-	if !clusterInfoExist {
-		newConfig.Clusters[clusterName] = cluster
-	}
-
-	for _, oldUser := range oldConfig.AuthInfos {
-		if reflect.DeepEqual(oldUser, kc.config.AuthInfos[newCtx.AuthInfo]) {
-			userInfoExist = true
-		}
-	}
-	if !userInfoExist {
-		newConfig.AuthInfos[userName] = kc.config.AuthInfos[newCtx.AuthInfo]
+	if isOtherAuthInfo(oldConfig.AuthInfos[ctx.AuthInfo], kc.config.AuthInfos[ctx.AuthInfo]) {
+		justUserNameExist = true
 	}
 
+	if justClusterNameExist {
+		newCtx.Cluster += suffix
+	}
+	if justUserNameExist {
+		newCtx.AuthInfo += suffix
+	}
+
+	if cluster != nil && oldConfig.Clusters[newCtx.Cluster] == nil {
+		newConfig.Clusters[newCtx.Cluster] = cluster
+	}
+	if user := kc.config.AuthInfos[ctx.AuthInfo]; user != nil && oldConfig.AuthInfos[newCtx.AuthInfo] == nil {
+		newConfig.AuthInfos[newCtx.AuthInfo] = user
+	}
 	newConfig.Contexts[name] = newCtx
-	newConfig.Contexts[name].AuthInfo = userName
-	newConfig.Contexts[name].Cluster = clusterName
-
 	return newConfig
 }
 

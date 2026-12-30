@@ -260,7 +260,7 @@ func TestKubeConfig_handleContext(t *testing.T) {
 			kc := &KubeConfigOption{
 				config: tt.fields.config,
 			}
-			got := kc.handleContext(&oldTestConfig, tt.args.key, tt.args.ctx)
+			got := kc.handleContext(&oldTestConfig, tt.args.key, tt.args.ctx, "-suffix")
 			checkConfig(tt.want, got, t)
 		})
 	}
