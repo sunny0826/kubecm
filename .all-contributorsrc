@@ -292,6 +292,16 @@
         "doc",
         "test"
       ]
+    },
+    {
+      "login": "Claniel",
+      "name": "Claniel",
+      "avatar_url": "https://avatars.githubusercontent.com/u/63687337?v=4",
+      "profile": "https://claniel.me/",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "contributorsPerLine": 7,
