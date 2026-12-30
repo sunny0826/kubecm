@@ -216,18 +216,26 @@ fragments:
 		AuthInfo: "existing-user",
 	}
 
-	result, err := Sync(repoDir, entry, currentConfig, false)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	// The context stays unmanaged, so every sync has to skip it again
+	for i := 1; i <= 2; i++ {
+		result, err := Sync(repoDir, entry, currentConfig, false)
+		if err != nil {
+			t.Fatalf("sync %d: unexpected error: %v", i, err)
+		}
 
-	if len(result.Skipped) != 1 {
-		t.Errorf("expected 1 skipped, got %d: %v", len(result.Skipped), result.Skipped)
-	}
+		if len(result.Skipped) != 1 {
+			t.Errorf("sync %d: expected 1 skipped, got %d: %v", i, len(result.Skipped), result.Skipped)
+		}
 
-	// Original context should be preserved
-	if currentConfig.Contexts["test-onprem-dc1"].Cluster != "existing-cluster" {
-		t.Error("existing context should not be overwritten")
+		if len(entry.ManagedContexts) != 0 {
+			t.Errorf("sync %d: skipped context should not become managed, got %v", i, entry.ManagedContexts)
+		}
+
+		// Original context should be preserved
+		ctx := currentConfig.Contexts["test-onprem-dc1"]
+		if ctx.Cluster != "existing-cluster" || ctx.AuthInfo != "existing-user" {
+			t.Errorf("sync %d: existing context should not be overwritten, got %+v", i, ctx)
+		}
 	}
 }
 
