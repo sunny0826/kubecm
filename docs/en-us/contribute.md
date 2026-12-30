@@ -40,7 +40,7 @@ We use GitHub issues to track public bugs. Report a bug by [opening a new issue]
 People *love* thorough bug reports.
 
 ## License
-By contributing, you agree that your contributions will be licensed under its [LICENSE](LICENSE).
+By contributing, you agree that your contributions will be licensed under its [LICENSE](https://github.com/sunny0826/kubecm/blob/master/LICENSE).
 
 
 ## Star History 📈

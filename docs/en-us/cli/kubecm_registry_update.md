@@ -1,10 +1,13 @@
 ## kubecm registry update
 
-Update a registry's role, variables, or branch
+Update a registry's role, variables, or stored Git ref
 
 ### Synopsis
 
-Modify a registry's configuration and optionally re-sync
+Update a registry's local settings.
+
+Run 'kubecm registry sync' with the registry name to apply role and variable changes.
+The --ref flag saves the Git ref but does not switch branches. Sync still uses the existing checkout.
 
 ```
 kubecm registry update <name> [flags]
@@ -19,7 +22,10 @@ kubecm registry update rubix --role backend
 # Update a variable
 kubecm registry update rubix --var Username=new.user
 
-# Change branch and sync
+# Apply role and variable changes to the kubeconfig
+kubecm registry sync rubix
+
+# Save a Git ref without switching branches
 kubecm registry update rubix --ref develop
 ```
 

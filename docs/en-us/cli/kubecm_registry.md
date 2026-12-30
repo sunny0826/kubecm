@@ -29,5 +29,5 @@ Manage Git-backed kubeconfig registries for team-based cluster distribution
 * [kubecm registry list](kubecm_registry_list.md)	 - List configured registries
 * [kubecm registry remove](kubecm_registry_remove.md)	 - Remove a kubeconfig registry
 * [kubecm registry sync](kubecm_registry_sync.md)	 - Sync kubeconfig from registries
-* [kubecm registry update](kubecm_registry_update.md)	 - Update a registry's role, variables, or branch
+* [kubecm registry update](kubecm_registry_update.md)	 - Update a registry's role, variables, or stored Git ref
 
