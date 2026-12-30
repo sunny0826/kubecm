@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"k8s.io/client-go/tools/clientcmd"
 )
 
 // TestMergeCommand tests the 'kubecm merge' command
@@ -159,6 +161,48 @@ users:
 			}
 		})
 	}
+
+	t.Run("export same directory stays portable", func(t *testing.T) {
+		dir := t.TempDir()
+		bundle := filepath.Join(dir, "bundle")
+		if err := os.Mkdir(bundle, 0700); err != nil {
+			t.Fatal(err)
+		}
+		source := filepath.Join(bundle, "source.yaml")
+		if err := os.WriteFile(source, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		const ca = "test CA"
+		if err := os.WriteFile(filepath.Join(bundle, "ca.crt"), []byte(ca), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if output, err := RunKubecm(t, "export", "-f", filepath.Join(bundle, "exported.yaml"), "team", "--config", source); err != nil {
+			t.Fatalf("Unexpected error: %v, output: %s", err, output)
+		}
+
+		moved := filepath.Join(dir, "moved")
+		if err := os.Rename(bundle, moved); err != nil {
+			t.Fatal(err)
+		}
+		config, err := clientcmd.LoadFromFile(filepath.Join(moved, "exported.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := clientcmd.ResolveLocalPaths(config); err != nil {
+			t.Fatal(err)
+		}
+		cluster := config.Clusters["team"]
+		if cluster == nil {
+			t.Fatal("exported cluster team is missing")
+		}
+		got, err := os.ReadFile(cluster.CertificateAuthority)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != ca {
+			t.Errorf("CA file contains %q, want %q", got, ca)
+		}
+	})
 }
 
 // TestRenameCommand tests the 'kubecm rename' command
