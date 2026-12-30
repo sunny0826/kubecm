@@ -282,6 +282,16 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "firefly293",
+      "name": "firefly293",
+      "avatar_url": "https://avatars.githubusercontent.com/u/63930363?v=4",
+      "profile": "https://github.com/firefly293",
+      "contributions": [
+        "doc",
+        "test"
+      ]
     }
   ],
   "contributorsPerLine": 7,
