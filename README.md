@@ -116,6 +116,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
     </tr>
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/baimocn"><img src="https://avatars.githubusercontent.com/u/268815273?v=4&size=100" width="100px" height="100px" alt="baimo"/><br /><sub><b>baimo</b></sub></a><br /><a href="https://github.com/sunny0826/kubecm/commits?author=baimocn" title="Code">💻</a> <a href="https://github.com/sunny0826/kubecm/commits?author=baimocn" title="Tests">⚠️</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/firefly293"><img src="https://avatars.githubusercontent.com/u/63930363?v=4&size=100" width="100px" height="100px" alt="firefly293"/><br /><sub><b>firefly293</b></sub></a><br /><a href="https://github.com/sunny0826/kubecm/commits?author=firefly293" title="Documentation">📖</a> <a href="https://github.com/sunny0826/kubecm/commits?author=firefly293" title="Tests">⚠️</a></td>
     </tr>
   </tbody>
   <tfoot>
