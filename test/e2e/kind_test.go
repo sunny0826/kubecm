@@ -132,8 +132,12 @@ func TestKindCreateCommand(t *testing.T) {
 	workDir := t.TempDir()
 
 	t.Cleanup(func() {
-		_, _ = runKubectl(t, kubeconfig, "delete", "certificatesigningrequests.certificates.k8s.io", userName, "--ignore-not-found")
-		_, _ = runKubectl(t, kubeconfig, "delete", "rolebinding", fmt.Sprintf("%s-%s", userName, roleName), "-n", namespace, "--ignore-not-found")
+		if out, err := runKubectl(t, kubeconfig, "delete", "certificatesigningrequests.certificates.k8s.io", userName, "--ignore-not-found"); err != nil {
+			t.Errorf("cleanup CSR %s: %v\n%s", userName, err, out)
+		}
+		if out, err := runKubectl(t, kubeconfig, "delete", "rolebinding", fmt.Sprintf("%s-%s", userName, roleName), "-n", namespace, "--ignore-not-found"); err != nil {
+			t.Errorf("cleanup RoleBinding %s-%s: %v\n%s", userName, roleName, err, out)
+		}
 	})
 
 	res := MustSucceed(t, Run(t, RunOptions{

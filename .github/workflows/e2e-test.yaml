@@ -62,9 +62,7 @@ jobs:
           install_args: go kind kubectl
 
       - name: Create Kind cluster
-        run: |
-          mise exec -- kind create cluster --name kubecm-e2e --wait 300s
-          mise exec -- kind get kubeconfig --name kubecm-e2e > "${RUNNER_TEMP}/kind-kubeconfig.yaml"
+        run: mise exec -- kind create cluster --name kubecm-e2e --kubeconfig "${RUNNER_TEMP}/kind-kubeconfig.yaml" --wait 300s
 
       - name: Run Kind Go E2E tests
         env:
@@ -79,4 +77,4 @@ jobs:
 
       - name: Cleanup Kind cluster
         if: always()
-        run: mise exec -- kind delete cluster --name kubecm-e2e || true
+        run: mise exec -- kind delete cluster --name kubecm-e2e --kubeconfig "${RUNNER_TEMP}/kind-kubeconfig.yaml" || true

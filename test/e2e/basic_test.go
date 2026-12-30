@@ -224,11 +224,13 @@ func TestListCommand(t *testing.T) {
 
 		shortRes := MustSucceed(t, RunWithKubeconfig(t, cfgPath, "list", "--short-server"))
 		AssertContains(t, shortRes.Stdout, "long-ctx")
+		AssertContains(t, shortRes.Stdout, "SERVER")
+		AssertContains(t, shortRes.Stdout, "https://very-long-domain-na...")
 		AssertNotContains(t, shortRes.Stdout, longServer)
 
 		noServerRes := MustSucceed(t, RunWithKubeconfig(t, cfgPath, "list", "--no-server"))
 		AssertContains(t, noServerRes.Stdout, "long-ctx")
-		AssertNotContains(t, noServerRes.Stdout, "Server")
+		AssertNotContains(t, noServerRes.Stdout, "SERVER")
 		AssertNotContains(t, noServerRes.Stdout, "very-long-domain-name")
 	})
 
