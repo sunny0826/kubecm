@@ -1,299 +1,83 @@
 # E2E Testing Guide for KubeCM
 
-This guide explains how to run and extend end-to-end (e2e) tests for kubecm.
+End-to-end tests execute the compiled `kubecm` binary as a black box and verify both CLI outputs and the resulting kubeconfig files parsed via `k8s.io/client-go/tools/clientcmd`.
 
-## Overview
+## Running Tests Locally
 
-The e2e tests validate the complete workflow of kubecm by testing the actual binary with real command executions. These tests ensure that different components work together correctly and catch issues that unit tests might miss.
-
-## Running E2E Tests Locally
-
-### Prerequisites
-
-- Go 1.24.2 or later
-- Make (optional, for using Makefile targets)
-
-### Quick Start
-
-The easiest way to run e2e tests is using the provided script:
+### Offline Go E2E (Default, No Docker Required)
 
 ```bash
-# Run e2e tests (builds kubecm automatically)
-./test/run-e2e.sh
+# Build bin/kubecm and run all offline E2E tests
+make e2e-test
 
-# Run with verbose output
+# Or run directly — TestMain automatically builds a temp kubecm binary
+go test -v ./test/e2e/...
+
+# Or use the helper script
 ./test/run-e2e.sh -v
-
-# Skip building kubecm (use existing binary)
-./test/run-e2e.sh --no-build
 ```
 
-### Manual Execution
+### Kind Real-Cluster Go E2E (`-tags=kind`)
 
-You can also run e2e tests manually:
+Requires `kind`, `kubectl`, and a running Docker daemon.
 
 ```bash
-# 1. Build kubecm
-go build -o bin/kubecm .
+# 1. Start a single test cluster (default name: kubecm-e2e)
+make e2e-kind-up
 
-# 2. Set the binary path
-export KUBECM_BIN=$(pwd)/bin/kubecm
+# 2. Run Kind E2E tests
+make e2e-kind
 
-# 3. Run e2e tests
-cd test/e2e
-go test -v ./...
+# 3. Clean up
+make e2e-kind-down
 ```
 
-### Running Specific Tests
+You can also point at an existing cluster or kubeconfig file:
 
 ```bash
-# Run a specific test
-cd test/e2e
-go test -v -run TestAddCommand
+KIND_CLUSTER_NAME=my-cluster make e2e-kind
+KIND_KUBECONFIG=/path/to/kind.yaml make e2e-kind
+./test/run-e2e.sh --kind -v
+```
 
-# Run tests matching a pattern
-go test -v -run TestList
+### Targeted Runs
 
-# Skip e2e tests with short flag
+```bash
+# Run a single test
+go test -v -run TestClearCommand ./test/e2e/...
+
+# Skip E2E tests in short mode
 go test -short ./...
 ```
 
-## Test Structure
+## Architecture
 
-### Directory Layout
-
-```
-test/
-├── e2e/
-│   ├── e2e_test.go        # Test main with setup/teardown
-│   ├── utils.go           # Helper functions and utilities
-│   ├── basic_test.go      # Basic command tests (add, list, switch, delete)
-│   └── advanced_test.go   # Advanced command tests (merge, rename, namespace, clear)
-└── run-e2e.sh            # E2E test runner script
-```
-
-### Test Categories
-
-#### Basic Commands (`basic_test.go`)
-- **TestAddCommand**: Tests adding kubeconfig contexts
-- **TestListCommand**: Tests listing contexts (including `ls` alias)
-- **TestSwitchCommand**: Tests switching between contexts
-- **TestDeleteCommand**: Tests deleting contexts
-
-#### Advanced Commands (`advanced_test.go`)
-- **TestMergeCommand**: Tests merging multiple kubeconfig files
-- **TestRenameCommand**: Tests renaming contexts
-- **TestNamespaceCommand**: Tests setting namespaces
-- **TestClearCommand**: Tests clearing all contexts
+- **`e2e_test.go`**: `TestMain` uses `KUBECM_BIN` if provided, or compiles the repo into a temporary directory automatically (`.exe` on Windows).
+- **`harness_test.go`**:
+  - `Run` / `RunWithKubeconfig` / `RunWithEnv`: strips inherited `KUBECONFIG`, `KUBECM_HOME`, and `KUBECM_DISABLE_K8S_MORE_INFO` so host files never leak into tests; captures `Stdout`, `Stderr`, `Combined`, and `ExitCode` with a command timeout.
+  - `BuildKubeconfig` / `WriteKubeconfig` / `CreateSingleContextKubeconfig` / `CreateMultiContextKubeconfig`: type-safe fixture builders defaulting to `https://127.0.0.1:1` so offline `kubecm list` fails fast without DNS timeouts.
+  - `LoadKubeconfig` + `AssertCurrentContext` / `AssertContexts` / `AssertClusters` / `AssertAuthInfos` / `AssertContextBinding`: structural kubeconfig assertions.
+- **`kind_test.go` (`//go:build kind`)**: copies the Kind kubeconfig into `t.TempDir()` per test, runs real-cluster checks (`list` summary, `ns`, `create` + `kubectl auth can-i`, and `kubectl` verification after `rename`/`merge`/`switch`/`export`), and cleans up created CSR/RoleBinding objects via `t.Cleanup`.
 
 ## Writing New E2E Tests
 
-### Basic Test Template
-
 ```go
-package e2e
+func TestExampleCommand(t *testing.T) {
+	skipIfShort(t)
+	t.Parallel()
 
-import (
-	"strings"
-	"testing"
-)
+	cfgPath := CreateMultiContextKubeconfig(t, "test.yaml", "ctx-1", "ctx-2")
+	MustSucceed(t, RunWithKubeconfig(t, cfgPath, "switch", "ctx-2"))
 
-func TestYourCommand(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping e2e test in short mode")
-	}
-
-	tests := []struct {
-		name    string
-		args    []string
-		wantErr bool
-	}{
-		{
-			name:    "your test case",
-			args:    []string{"your", "command", "args"},
-			wantErr: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Setup test environment
-			testConfig := CreateTestKubeconfig(t, "test.yaml", "test-cluster", "test-context")
-
-			// Run kubecm command
-			output, err := RunKubecmWithEnv(t, 
-				map[string]string{"KUBECONFIG": testConfig}, 
-				tt.args...)
-
-			// Verify results
-			if tt.wantErr && err == nil {
-				t.Errorf("Expected error but got none")
-			}
-			if !tt.wantErr && err != nil {
-				t.Errorf("Unexpected error: %v, output: %s", err, output)
-			}
-
-			// Additional assertions
-			if !strings.Contains(output, "expected string") {
-				t.Errorf("Output does not contain expected string: %s", output)
-			}
-		})
-	}
+	cfg := LoadKubeconfig(t, cfgPath)
+	AssertCurrentContext(t, cfg, "ctx-2")
+	AssertContexts(t, cfg, "ctx-1", "ctx-2")
 }
 ```
 
-### Helper Functions
+### Guidelines
 
-The `utils.go` file provides several helper functions:
-
-#### Running Commands
-
-```go
-// Run kubecm with arguments
-output, err := RunKubecm(t, "list")
-
-// Run kubecm with environment variables
-output, err := RunKubecmWithEnv(t, 
-	map[string]string{"KUBECONFIG": "/path/to/config"}, 
-	"switch", "context-name")
-```
-
-#### Creating Test Kubeconfigs
-
-```go
-// Create a single-context kubeconfig
-configPath := CreateTestKubeconfig(t, "test.yaml", "cluster-name", "context-name")
-
-// Create a multi-context kubeconfig
-configPath := CreateMultiContextKubeconfig(t, "multi.yaml", 
-	[]string{"context-1", "context-2", "context-3"})
-
-// Get a temporary kubeconfig path
-tempPath := GetTempKubeconfig(t)
-```
-
-### Best Practices
-
-1. **Use table-driven tests**: Define multiple test cases in a slice for better organization
-2. **Clean up resources**: Use `t.TempDir()` for temporary files (automatically cleaned up)
-3. **Test error cases**: Include both success and failure scenarios
-4. **Verify side effects**: Check that commands produce expected changes
-5. **Use meaningful names**: Make test names descriptive of what they test
-6. **Skip in short mode**: Add `if testing.Short() { t.Skip(...) }` for expensive tests
-7. **Log command output**: Use `t.Logf()` to log command execution and output
-
-### Example: Testing a New Command
-
-Here's a complete example for testing a hypothetical `export` command:
-
-```go
-func TestExportCommand(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping e2e test in short mode")
-	}
-
-	tests := []struct {
-		name       string
-		contexts   []string
-		exportCtx  string
-		outputFile string
-		wantErr    bool
-	}{
-		{
-			name:       "export existing context",
-			contexts:   []string{"dev", "prod"},
-			exportCtx:  "dev",
-			outputFile: "exported.yaml",
-			wantErr:    false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Create test kubeconfig
-			testConfig := CreateMultiContextKubeconfig(t, "test.yaml", tt.contexts)
-			
-			// Prepare output path
-			tmpDir := t.TempDir()
-			outputPath := tmpDir + "/" + tt.outputFile
-
-			// Run export command
-			output, err := RunKubecmWithEnv(t, 
-				map[string]string{"KUBECONFIG": testConfig},
-				"export", tt.exportCtx, "-o", outputPath)
-
-			// Verify results
-			if tt.wantErr && err == nil {
-				t.Errorf("Expected error but got none")
-			}
-			if !tt.wantErr && err != nil {
-				t.Errorf("Unexpected error: %v, output: %s", err, output)
-			}
-
-			// Verify exported file exists
-			if !tt.wantErr {
-				if _, err := os.Stat(outputPath); os.IsNotExist(err) {
-					t.Errorf("Exported file not created at: %s", outputPath)
-				}
-			}
-		})
-	}
-}
-```
-
-## CI Integration
-
-E2E tests run automatically in CI through GitHub Actions. See `.github/workflows/e2e-test.yaml` for the workflow configuration.
-
-The CI workflow:
-1. Sets up Go environment
-2. Builds kubecm
-3. Creates test Kubernetes clusters using Kind
-4. Runs the e2e test suite
-5. Reports results
-
-## Troubleshooting
-
-### Common Issues
-
-**Issue**: `kubecm binary not found`
-```bash
-# Solution: Build kubecm first
-go build -o bin/kubecm .
-```
-
-**Issue**: Tests timeout
-```bash
-# Solution: Increase timeout
-go test -timeout 20m ./...
-```
-
-**Issue**: Permission denied on test script
-```bash
-# Solution: Make script executable
-chmod +x test/run-e2e.sh
-```
-
-### Debug Tips
-
-1. **Enable verbose output**: Run with `-v` flag
-2. **Check test logs**: Look for `t.Logf()` output showing command execution
-3. **Run single test**: Use `-run` flag to isolate issues
-4. **Examine temp files**: Tests use `t.TempDir()` - add debugging to see paths
-
-## Contributing
-
-When adding new features to kubecm:
-
-1. Write e2e tests that cover the new functionality
-2. Ensure tests follow the existing patterns
-3. Update this documentation if adding new test categories
-4. Run the full e2e test suite before submitting PR
-
-For more information, see the [Contributing Guide](../../CONTRIBUTING.md).
-
-## Further Reading
-
-- [Go Testing Package](https://pkg.go.dev/testing)
-- [Table Driven Tests in Go](https://go.dev/wiki/TableDrivenTests)
-- [KubeCM Documentation](https://kubecm.cloud)
+1. Prefer structural kubeconfig assertions (`LoadKubeconfig` + `Assert*`) over raw substring checks on `kubecm list` output.
+2. Always use `filepath.Join` and `os.PathListSeparator` so tests pass on Linux, macOS, and Windows (enforced before every release in `.github/workflows/release.yaml`).
+3. Keep test files focused and under 500 lines.
+4. Put tests requiring a live Kubernetes API server behind `//go:build kind` in `kind_test.go` (or `kind_*_test.go`), and clean up cluster resources in `t.Cleanup`.

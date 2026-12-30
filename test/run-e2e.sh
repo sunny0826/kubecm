@@ -1,32 +1,39 @@
 #!/usr/bin/env bash
 
 # E2E Test Runner for kubecm
-# This script builds kubecm and runs end-to-end tests
+# Runs offline Go E2E tests by default, or Kind real-cluster Go E2E tests with --kind/--all.
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BIN_DIR="${PROJECT_ROOT}/bin"
 KUBECM_BIN="${BIN_DIR}/kubecm"
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
-
-echo -e "${GREEN}================================================${NC}"
-echo -e "${GREEN}  KubeCM E2E Test Runner${NC}"
-echo -e "${GREEN}================================================${NC}"
-echo ""
-
-# Parse arguments
 VERBOSE=false
 BUILD=true
+RUN_OFFLINE=true
+RUN_KIND=false
+
+usage() {
+  cat <<EOF
+Usage: $0 [OPTIONS]
+
+Options:
+  -v, --verbose    Enable verbose go test output
+  --no-build       Skip building kubecm (use existing bin/kubecm)
+  --kind           Run only Kind real-cluster Go E2E tests (-tags=kind)
+  --all            Run both offline Go E2E and Kind real-cluster Go E2E tests
+  -h, --help       Show this help message
+
+Environment:
+  KIND_KUBECONFIG    Path to an existing Kind kubeconfig file (optional)
+  KIND_CLUSTER_NAME  Kind cluster name to query when KIND_KUBECONFIG is unset (default: kubecm-e2e)
+EOF
+}
 
 while [[ $# -gt 0 ]]; do
-  case $1 in
+  case "$1" in
     -v|--verbose)
       VERBOSE=true
       shift
@@ -35,76 +42,58 @@ while [[ $# -gt 0 ]]; do
       BUILD=false
       shift
       ;;
+    --kind)
+      RUN_OFFLINE=false
+      RUN_KIND=true
+      shift
+      ;;
+    --all)
+      RUN_OFFLINE=true
+      RUN_KIND=true
+      shift
+      ;;
     -h|--help)
-      echo "Usage: $0 [OPTIONS]"
-      echo ""
-      echo "Options:"
-      echo "  -v, --verbose    Enable verbose output"
-      echo "  --no-build       Skip building kubecm"
-      echo "  -h, --help       Show this help message"
+      usage
       exit 0
       ;;
     *)
-      echo -e "${RED}Unknown option: $1${NC}"
+      echo "Unknown option: $1" >&2
+      usage >&2
       exit 1
       ;;
   esac
 done
 
-# Build kubecm
-if [ "$BUILD" = true ]; then
-  echo -e "${YELLOW}Building kubecm...${NC}"
+cd "${PROJECT_ROOT}"
+
+if [[ "${BUILD}" == "true" ]]; then
+  echo "Building kubecm..."
   mkdir -p "${BIN_DIR}"
-  
-  cd "${PROJECT_ROOT}"
   go build -o "${KUBECM_BIN}" .
-  
-  if [ $? -eq 0 ]; then
-    echo -e "${GREEN}✓ Build successful${NC}"
-    echo ""
-  else
-    echo -e "${RED}✗ Build failed${NC}"
+else
+  if [[ ! -f "${KUBECM_BIN}" ]]; then
+    echo "kubecm binary not found at ${KUBECM_BIN}; run without --no-build" >&2
     exit 1
   fi
-else
-  # Check if binary exists
-  if [ ! -f "${KUBECM_BIN}" ]; then
-    echo -e "${RED}✗ kubecm binary not found at ${KUBECM_BIN}${NC}"
-    echo -e "${YELLOW}  Please build kubecm first or run without --no-build${NC}"
-    exit 1
+fi
+
+export KUBECM_BIN
+
+TEST_FLAGS=(-count=1 -timeout 10m)
+if [[ "${VERBOSE}" == "true" ]]; then
+  TEST_FLAGS+=(-v)
+fi
+
+if [[ "${RUN_OFFLINE}" == "true" ]]; then
+  echo "Running offline Go E2E tests..."
+  go test "${TEST_FLAGS[@]}" ./test/e2e/...
+fi
+
+if [[ "${RUN_KIND}" == "true" ]]; then
+  echo "Running Kind real-cluster Go E2E tests..."
+  KIND_FLAGS=(-count=1 -tags=kind -run '^TestKind' -timeout 15m)
+  if [[ "${VERBOSE}" == "true" ]]; then
+    KIND_FLAGS+=(-v)
   fi
-  echo -e "${YELLOW}Skipping build (using existing binary)${NC}"
-  echo ""
-fi
-
-# Display kubecm version
-echo -e "${YELLOW}kubecm version:${NC}"
-"${KUBECM_BIN}" version
-echo ""
-
-# Run e2e tests
-echo -e "${YELLOW}Running e2e tests...${NC}"
-cd "${PROJECT_ROOT}/test/e2e"
-
-export KUBECM_BIN="${KUBECM_BIN}"
-
-if [ "$VERBOSE" = true ]; then
-  go test -v -timeout 10m ./...
-else
-  go test -timeout 10m ./...
-fi
-
-TEST_RESULT=$?
-
-echo ""
-if [ $TEST_RESULT -eq 0 ]; then
-  echo -e "${GREEN}================================================${NC}"
-  echo -e "${GREEN}  ✓ All E2E tests passed!${NC}"
-  echo -e "${GREEN}================================================${NC}"
-  exit 0
-else
-  echo -e "${RED}================================================${NC}"
-  echo -e "${RED}  ✗ E2E tests failed${NC}"
-  echo -e "${RED}================================================${NC}"
-  exit 1
+  go test "${KIND_FLAGS[@]}" ./test/e2e/...
 fi
