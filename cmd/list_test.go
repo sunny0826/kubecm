@@ -1,9 +1,13 @@
 package cmd
 
 import (
+	"os"
 	"reflect"
+	"runtime"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+	kubecmVersion "github.com/sunny0826/kubecm/version"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
@@ -69,4 +73,18 @@ func Test_filterArgs(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunListEmptyKubeconfig(t *testing.T) {
+	oldCfgFile, oldGoOs := cfgFile, kubecmVersion.GoOs
+	t.Cleanup(func() {
+		cfgFile, kubecmVersion.GoOs = oldCfgFile, oldGoOs
+	})
+	kubecmVersion.GoOs = runtime.GOOS
+	cfgFile = string(os.PathListSeparator) + string(os.PathListSeparator)
+
+	lc := &ListCommand{}
+	lc.Init()
+	err := lc.runList(lc.command, nil)
+	require.ErrorIs(t, err, errNoKubeconfigFiles)
 }

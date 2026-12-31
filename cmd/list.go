@@ -37,13 +37,17 @@ func (lc *ListCommand) Init() {
 }
 
 func (lc *ListCommand) runList(command *cobra.Command, args []string) error {
+	files, err := kubeconfigFiles()
+	if err != nil {
+		return err
+	}
 	clusterMessageChan := make(chan *ClusterStatusCheck)
 	go func() {
 		info, _ := ClusterStatus(2)
 		clusterMessageChan <- info
 	}()
 	clusterMessage := <-clusterMessageChan
-	for _, kubeconfig := range KubeconfigSplitter(cfgFile) {
+	for _, kubeconfig := range files {
 
 		config, err := clientcmd.LoadFromFile(kubeconfig)
 		if err != nil {
