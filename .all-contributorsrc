@@ -302,6 +302,16 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "ChinmayShringi",
+      "name": "Chinmay Shringi",
+      "avatar_url": "https://avatars.githubusercontent.com/u/31031919?v=4",
+      "profile": "https://chinmayshringi.web.app/",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "contributorsPerLine": 7,
