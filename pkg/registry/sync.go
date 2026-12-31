@@ -124,7 +124,6 @@ func mergeClusterConfig(
 	for origCtxName, ctx := range clConfig.Contexts {
 		// Build prefixed context name
 		ctxName := buildContextName(contextPrefix, clusterName, origCtxName)
-		newContexts[ctxName] = true
 
 		// Build prefixed cluster and user names
 		clName := ctxName
@@ -142,6 +141,7 @@ func mergeClusterConfig(
 		} else {
 			result.Added = append(result.Added, ctxName)
 		}
+		newContexts[ctxName] = true
 
 		if dryRun {
 			continue
