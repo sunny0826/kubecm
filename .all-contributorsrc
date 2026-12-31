@@ -322,6 +322,16 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "kamalbuilds",
+      "name": "Kamal",
+      "avatar_url": "https://avatars.githubusercontent.com/u/95926324?v=4",
+      "profile": "https://www.getava.xyz",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "contributorsPerLine": 7,
