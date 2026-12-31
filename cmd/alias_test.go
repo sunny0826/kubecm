@@ -54,6 +54,25 @@ func Test_updateFile(t *testing.T) {
 	}
 }
 
+func Test_writeAppendKeepsLastLine(t *testing.T) {
+	for name, tt := range map[string]struct{ before, want string }{
+		"empty file":          {"", "source x\n"},
+		"with newline":        {"export A=1\n", "export A=1\nsource x\n"},
+		"without newline":     {"export A=1", "export A=1\nsource x\n"},
+		"CRLF":                {"export A=1\r\n", "export A=1\r\nsource x\n"},
+		"unicode, no newline": {"# caf\u00e9", "# caf\u00e9\nsource x\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), ".zshrc")
+			require.NoError(t, os.WriteFile(path, []byte(tt.before), 0o644))
+			require.NoError(t, writeAppend("source x", path))
+			got, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, string(got))
+		})
+	}
+}
+
 func Test_writeAppend(t *testing.T) {
 	bashFile, _ := os.CreateTemp("", ".bash")
 	defer os.Remove(bashFile.Name())

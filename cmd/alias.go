@@ -118,6 +118,20 @@ func writeAppend(context, path string) error {
 		}
 	}
 	if !exist {
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		// Without a final newline the new line would be joined to the last one.
+		if size := info.Size(); size > 0 {
+			last := make([]byte, 1)
+			if _, err := f.ReadAt(last, size-1); err != nil {
+				return err
+			}
+			if last[0] != '\n' {
+				context = "\n" + context
+			}
+		}
 		write := bufio.NewWriter(f)
 		_, _ = write.WriteString(context + "\n")
 		err = write.Flush()
