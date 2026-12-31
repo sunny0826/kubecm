@@ -13,10 +13,23 @@ Feel free to open [issue](https://github.com/sunny0826/kubecm/issues/new) and [p
 Pull requests are the best way to propose changes to the codebase. We actively welcome your pull requests:
 
 1. Fork the repo and create your branch from `master`.
-2. If you've added code that should be tested, add tests. Please run the `make build` and `make test` commands.
-3. If you've changed Commands or Parameters, update the documentation. run `make doc-gen` to generate new documentation.
-4. Ensure the CI passes.
-5. Issue that pull request!
+2. Set up the pinned toolchain with [mise](https://mise.jdx.dev/getting-started.html) (`mise trust && mise install`). See [CONTRIBUTING.md](https://github.com/sunny0826/kubecm/blob/master/CONTRIBUTING.md) for full instructions.
+3. Add or update unit and E2E tests for your changes, and run local verification:
+   - `mise exec -- make test`
+   - `mise exec -- go test -race ./pkg/...`
+   - `mise exec -- go mod tidy -diff`
+   - `mise exec -- golangci-lint run ./...`
+   - `mise exec -- make e2e-test`
+4. If you changed commands, flags, or help text, run `mise exec -- make doc-gen` to update `docs/en-us/cli/`.
+5. Ensure CI passes, complete the pull request template (including **AI disclosure**), and open your pull request.
+
+## AI-assisted contributions
+
+AI tools and coding agents are welcome when a human contributor takes full responsibility for the submission:
+
+- **Follow `AGENTS.md`**: Coding agents should read [AGENTS.md](https://github.com/sunny0826/kubecm/blob/master/AGENTS.md) before changing code.
+- **Disclose AI usage**: Fill in the **AI disclosure** section of the PR template on every pull request (name the exact tool and model, what it was used for, and whether a human reviewed every line). Write `None` if no AI was used.
+- **Verify locally**: Report the exact commands you ran and the platform you tested on. Unverified or unreviewed AI-generated pull requests may be closed without review.
 
 ## Any contributions you make will be under the Software License
 
