@@ -1,20 +1,27 @@
-## Description
+<!--
+For agents: read AGENTS.md and CONTRIBUTING.md first, fill in every section,
+and keep each one short. Never remove the AI disclosure: name your tool and
+your exact model.
+-->
 
-<!--- Please provide a detailed description of your pull request. It should include enough information to help reviewers understand the content and purpose of the PR. -->
+## Summary
 
-## Related Issue
+<!-- What changes and why, in a few sentences. Link the issue: Fixes #123. -->
 
-<!--- If this PR relates to any open issues, please reference them here. For example: resolves #123 -->
+## Testing
 
-## Type of Change
+<!-- The commands you ran (see AGENTS.md) and what you verified. If you changed commands or flags, note that you ran `make doc-gen`. -->
 
-- [ ] Bug fix (non-breaking change which fixes an issue)
-- [ ] New feature (non-breaking change which adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
-- [ ] Documentation update (changes only affecting documentation)
+Tested on:
+- [ ] macOS
+- [ ] Linux
+- [ ] Windows
+- [ ] Other: (specify here)
 
-## Checklist
+## AI disclosure
 
-- [ ] I have tested my changes locally and ensured they are functioning properly.  Please run the `make build` and `make test` commands.
-- [ ] I have added/updated unit or e2e tests to cover my changes.
-- [ ] I have updated the relevant documentation. If you change commands or arguments, run `make doc-gen` to generate new documentation.
+<!-- Required. Write "None" when no AI was used. -->
+
+- Tool and model: <!-- exact name and version, such as Claude Code with Claude Opus 4.6 (claude-opus-4-6) -->
+- Used for: <!-- such as investigation, code, tests, review, this description -->
+- [ ] A human read every line of this change and can explain it.
