@@ -8,6 +8,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -272,18 +273,127 @@ func TestKubeconfigSplitter(t *testing.T) {
 			want: []string{"$HOME/Downloads/kubeconfig-6.yaml"},
 		},
 		{
+			name: "trailing separator linux",
+			GoOs: kubecmVersion.Linux,
+			args: args{kubeconfig: "/Users/user123/.kube/config:"},
+			want: []string{"/Users/user123/.kube/config"},
+		},
+		{
+			name: "leading separator linux",
+			GoOs: kubecmVersion.Linux,
+			args: args{kubeconfig: ":/Users/user123/.kube/config"},
+			want: []string{"/Users/user123/.kube/config"},
+		},
+		{
+			name: "repeated separators linux keep order",
+			GoOs: kubecmVersion.Linux,
+			args: args{kubeconfig: ":/Users/user123/.kube/config::/Users/user123/.kube/dev:"},
+			want: []string{"/Users/user123/.kube/config", "/Users/user123/.kube/dev"},
+		},
+		{
+			name: "only separators linux",
+			GoOs: kubecmVersion.Linux,
+			args: args{kubeconfig: "::"},
+			want: []string{},
+		},
+		{
+			name: "empty kubeconfig linux",
+			GoOs: kubecmVersion.Linux,
+			args: args{kubeconfig: ""},
+			want: []string{},
+		},
+		{
 			name: "two kubeconfig windows",
 			GoOs: kubecmVersion.Windows,
 			args: args{kubeconfig: "/Users/user123/.kube/config;$HOME/Downloads/kubeconfig-6.yaml"},
 			want: []string{"/Users/user123/.kube/config", "$HOME/Downloads/kubeconfig-6.yaml"},
 		},
+		{
+			name: "repeated separators windows",
+			GoOs: kubecmVersion.Windows,
+			args: args{kubeconfig: ";C:\\Users\\user123\\.kube\\config;;C:\\Users\\user123\\.kube\\dev;"},
+			want: []string{"C:\\Users\\user123\\.kube\\config", "C:\\Users\\user123\\.kube\\dev"},
+		},
 	}
+	oldGoOs := kubecmVersion.GoOs
+	t.Cleanup(func() { kubecmVersion.GoOs = oldGoOs })
 	for _, tt := range tests {
 		kubecmVersion.GoOs = tt.GoOs
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equalf(t, tt.want, KubeconfigSplitter(tt.args.kubeconfig), "KubeconfigSplitter(%v)", tt.args.kubeconfig)
 		})
 	}
+}
+
+func TestKubeconfigFiles(t *testing.T) {
+	oldCfgFile, oldGoOs := cfgFile, kubecmVersion.GoOs
+	t.Cleanup(func() {
+		cfgFile, kubecmVersion.GoOs = oldCfgFile, oldGoOs
+	})
+	kubecmVersion.GoOs = runtime.GOOS
+	sep := string(os.PathListSeparator)
+
+	tests := []struct {
+		name    string
+		cfgFile string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name:    "drops empty entries and keeps order",
+			cfgFile: sep + "first" + sep + sep + "second" + sep,
+			want:    []string{"first", "second"},
+		},
+		{
+			name:    "only separators",
+			cfgFile: sep + sep,
+			wantErr: true,
+		},
+		{
+			name:    "empty value",
+			cfgFile: "",
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfgFile = tt.cfgFile
+			got, err := kubeconfigFiles()
+			if tt.wantErr {
+				assert.ErrorIs(t, err, errNoKubeconfigFiles)
+				assert.Nil(t, got)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestSelectKubeconfigFile(t *testing.T) {
+	oldCfgFile, oldGoOs := cfgFile, kubecmVersion.GoOs
+	t.Cleanup(func() {
+		cfgFile, kubecmVersion.GoOs = oldCfgFile, oldGoOs
+	})
+	kubecmVersion.GoOs = runtime.GOOS
+	sep := string(os.PathListSeparator)
+
+	t.Run("single file with trailing separator skips prompt", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config")
+		cfgFile = path + sep + sep
+
+		got, err := SelectKubeconfigFile("Select the kubeconfig file")
+		assert.NoError(t, err)
+		assert.Equal(t, path, got)
+	})
+
+	t.Run("only empty entries returns error", func(t *testing.T) {
+		cfgFile = sep + sep
+
+		got, err := SelectKubeconfigFile("Select the kubeconfig file")
+		assert.ErrorIs(t, err, errNoKubeconfigFiles)
+		assert.Empty(t, got)
+	})
 }
 
 func TestCheckAndTransformFilePath(t *testing.T) {

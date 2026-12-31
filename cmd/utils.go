@@ -266,18 +266,18 @@ func selectUIRunner(kubeItems []Needle, label string, runner SelectRunner) (int,
 // SelectKubeconfigFile displays a file selection UI and returns the full path of the selected kubeconfig file.
 func SelectKubeconfigFile(label string) (string, error) {
 	var kubeItems []KubeconfigFiles
-	kubeconfigFiles := KubeconfigSplitter(cfgFile)
-	if len(kubeconfigFiles) == 0 {
-		return "", errors.New("no kubeconfig files found")
+	files, err := kubeconfigFiles()
+	if err != nil {
+		return "", err
 	}
-	for _, kubeconfig := range kubeconfigFiles {
+	for _, kubeconfig := range files {
 		kubeItems = append(kubeItems, KubeconfigFiles{File: filepath.Base(kubeconfig), Path: filepath.Dir(kubeconfig)})
 	}
-	if len(kubeconfigFiles) == 1 {
-		return kubeconfigFiles[0], nil
+	if len(files) == 1 {
+		return files[0], nil
 	}
 	// exit option
-	kubeItems, err := ExitOptionKubefiles(kubeItems)
+	kubeItems, err = ExitOptionKubefiles(kubeItems)
 	if err != nil {
 		return "", err
 	}
@@ -586,8 +586,20 @@ func CheckAndTransformFilePath(path string, autoCreate bool) (string, error) {
 	return path, nil
 }
 
+var errNoKubeconfigFiles = errors.New("no kubeconfig files found")
+
+// kubeconfigFiles returns the non-empty kubeconfig files listed in cfgFile,
+// preserving their order. It returns an error when cfgFile has no file entries.
+func kubeconfigFiles() ([]string, error) {
+	files := KubeconfigSplitter(cfgFile)
+	if len(files) == 0 {
+		return nil, errNoKubeconfigFiles
+	}
+	return files, nil
+}
+
 // KubeconfigSplitter splits the os environment variable $KUBECONFIG into individual file paths.
-// by using platform-specific path separator.
+// by using platform-specific path separator. Empty entries are dropped.
 func KubeconfigSplitter(kubeconfig string) []string {
 	var splitter string
 	switch getVersion().GoOs {
@@ -598,8 +610,14 @@ func KubeconfigSplitter(kubeconfig string) []string {
 	default:
 		splitter = kubecmVersion.KubeConfigSplitter[kubecmVersion.Others]
 	}
-	return strings.Split(kubeconfig, splitter)
-
+	parts := strings.Split(kubeconfig, splitter)
+	files := make([]string, 0, len(parts))
+	for _, file := range parts {
+		if file != "" {
+			files = append(files, file)
+		}
+	}
+	return files
 }
 
 func compareKubeItems(a, b Needle) int {

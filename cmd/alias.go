@@ -38,9 +38,17 @@ func (al *AliasCommand) Init() {
 const SourceCmd = "[[ ! -f ~/.kubecm ]] || source ~/.kubecm"
 
 func (al *AliasCommand) runAlias(command *cobra.Command, args []string) error {
+	return al.runAliasWithHome(homeDir())
+}
+
+func (al *AliasCommand) runAliasWithHome(home string) error {
+	files, err := kubeconfigFiles()
+	if err != nil {
+		return err
+	}
 	var tmp string
 
-	for _, kubeconfig := range KubeconfigSplitter(cfgFile) {
+	for _, kubeconfig := range files {
 		config, err := clientcmd.LoadFromFile(kubeconfig)
 		if err != nil {
 			return err
@@ -62,19 +70,19 @@ alias %s='kubectl --context %s'`
 
 	output, _ := al.command.Flags().GetString("out")
 	result := fmt.Sprintf(allTemp, tmp)
-	err := updateFile(result, filepath.Join(homeDir(), ".kubecm"))
+	err = updateFile(result, filepath.Join(home, ".kubecm"))
 	if err != nil {
 		return err
 	}
 	switch output {
 	case "bash":
-		err = writeAppend(SourceCmd, filepath.Join(homeDir(), ".bash_profile"))
+		err = writeAppend(SourceCmd, filepath.Join(home, ".bash_profile"))
 		if err != nil {
 			return err
 		}
 		al.command.Println("「.bash_profile」 write successful!\nPlease enter command `source .bash_profile`")
 	case "zsh":
-		err = writeAppend(SourceCmd, filepath.Join(homeDir(), ".zshrc"))
+		err = writeAppend(SourceCmd, filepath.Join(home, ".zshrc"))
 		if err != nil {
 			return err
 		}

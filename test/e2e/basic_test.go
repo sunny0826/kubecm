@@ -244,6 +244,27 @@ func TestListCommand(t *testing.T) {
 		AssertContains(t, res.Stdout, "ctx-from-a")
 		AssertContains(t, res.Stdout, "ctx-from-b")
 	})
+
+	t.Run("ignores empty entries in multi-file KUBECONFIG", func(t *testing.T) {
+		t.Parallel()
+		cfgA := CreateSingleContextKubeconfig(t, "a.yaml", "cluster-a", "user-a", "ctx-from-a")
+		cfgB := CreateSingleContextKubeconfig(t, "b.yaml", "cluster-b", "user-b", "ctx-from-b")
+		joined := strings.Join([]string{"", cfgA, "", cfgB, ""}, string(os.PathListSeparator))
+
+		res := MustSucceed(t, RunWithKubeconfig(t, joined, "list"))
+		AssertContains(t, res.Stdout, "ctx-from-a")
+		AssertContains(t, res.Stdout, "ctx-from-b")
+		if strings.Index(res.Stdout, "ctx-from-a") > strings.Index(res.Stdout, "ctx-from-b") {
+			t.Fatalf("contexts should follow KUBECONFIG file order\noutput:\n%s", res.Stdout)
+		}
+	})
+
+	t.Run("fails when KUBECONFIG has no file entries", func(t *testing.T) {
+		t.Parallel()
+		sep := string(os.PathListSeparator)
+		res := MustFail(t, RunWithKubeconfig(t, sep+sep, "list"))
+		AssertContains(t, res.Combined, "no kubeconfig files found")
+	})
 }
 
 func TestSwitchCommand(t *testing.T) {
