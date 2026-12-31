@@ -88,7 +88,14 @@ func (ce *CreateCommand) runCreate(cmd *cobra.Command, args []string) error {
 	} else {
 		co.contextName = contextName
 		co.config.CurrentContext = contextName
-		set, err := GetClientSet(kubeconfig)
+		restConfig, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+			&clientcmd.ClientConfigLoadingRules{ExplicitPath: kubeconfig},
+			&clientcmd.ConfigOverrides{CurrentContext: contextName},
+		).ClientConfig()
+		if err != nil {
+			return err
+		}
+		set, err := kubernetes.NewForConfig(restConfig)
 		if err != nil {
 			return err
 		}
@@ -239,7 +246,11 @@ func (co *CreateOptions) createKubeConfig(privateKey *rsa.PrivateKey) error {
 		return fmt.Errorf("certificate data is empty")
 	}
 
-	cluster := co.config.Clusters[co.contextName]
+	kubeContext := co.config.Contexts[co.contextName]
+	if kubeContext == nil {
+		return fmt.Errorf("context %q not found", co.contextName)
+	}
+	cluster := co.config.Clusters[kubeContext.Cluster]
 	if cluster == nil {
 		return fmt.Errorf("cluster configuration not found")
 	}
